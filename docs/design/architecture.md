@@ -30,7 +30,7 @@
 | 构建 | `vite` | ^8.4.6 | MIT | 开发服务器与生产构建（rolldown 内核） |
 | 语言 | `typescript` | ^6.0.3 | Apache-2.0 | strict 模式类型检查（`tsc --noEmit`） |
 | 单测 | `vitest` | ^5.1.2 | MIT | Node 环境单元测试（`tests/unit/**`） |
-| E2E | `@playwright/test` | ^1.66.1 | Apache-2.0 | Chromium 无头端到端测试（SwiftShader） |
+| E2E | `@playwright/test` | ^1.66.1 | Apache-2.0 | Chromium 无头端到端测试（默认 SwiftShader；可选 ANGLE 硬件 GPU） |
 | Lint | `eslint` / `@eslint/js` / `typescript-eslint` / `globals` | ^10 / ^10 / ^8 / ^17 | MIT | 代码规范（0 error 门禁） |
 | 类型 | `@types/three` / `@types/node` | ^0.188 / ^26 | MIT | 类型声明 |
 | Node | — | ≥ 22.12（CI 用 24） | — | 构建、测试与 CI |
@@ -155,8 +155,8 @@ src/
 ├─ styles/                    # main / host / menu / hero-select / hud / overlays / postgame / ui / demo
 └─ vite-env.d.ts
 tests/unit/{sim,ai,data,lineup}.test.ts   # Vitest 93 项
-tests/e2e/game.spec.ts                    # Playwright 2 个用例
-scripts/                                    # 截图 / 在线验证 / smoke
+tests/e2e/game.spec.ts                    # Playwright 2 个用例（默认 SwiftShader；GPU 配置另有断言）
+scripts/                                    # 截图 / 在线验证 / smoke / SwiftShader 与 GPU 基准
 .github/workflows/{ci,deploy}.yml
 ```
 
@@ -344,7 +344,10 @@ AIController（controller.ts）
 - 渲染：几何按 `(heroId, team)` 缓存；实例化批绘制草/花/碎石/树；静态阴影；低画质关闭 Bloom/阴影/点光并降分辨率、裁剪装饰与远处实体；HUD 80ms 节流；`World.update` 只驱动少量着色器时间/灯光呼吸。
 - AI：每帧 O(1) 计时；完整思考按难度 0.14–0.55s 间隔；团队协调器 ~0.3s；A* 由模拟层缓存（0.45s 重算 + 堵路侧移）。
 - 构建：`manualChunks` 将 `three` 拆为独立 chunk；`chunkSizeWarningLimit: 1800`；`build.target: 'es2022'`；生产无 sourcemap。产物约 1.8 MB（gzip ≈ 483 kB）。
-- 性能基准（`scripts/benchmark.mjs`，1440×900、SwiftShader、low）：优化前 1.66 fps / 帧耗时 602ms / 模拟速度 0.44×；优化后 2.9 fps / 345ms / 0.92×。软件渲染仍远低于真实 GPU，但回退路径可用，且模拟追帧接近实时。当前没有自动 FPS 门槛，可用 `getAppState().fps`/`loop`、DevTools 与基准脚本观测。
+- **GPU 基准**（`npm run bench:gpu`，RTX 3070 + ANGLE D3D11，Chromium headless，1440×900，16s 采样）：极致 **55.52 fps** / 18.0ms / 模拟速度 0.99×；1080p 极致 56.46 fps；1440×900@2× 像素比 56.38 fps；均衡 55.84 fps、流畅 57.47 fps。GPU 路径集中在 55.5–57.5 fps（接近 60Hz 垂直同步），模拟速度 0.99–1.00×。整帧多 pass（含阴影/Bloom）统计约 1,246–1,258 draw calls / 147 万三角（high）、1,247 / 129 万（medium）、661–666 / 51 万（low）；`renderer.info` 的统计口径与单 pass 几何量不同。
+- **软件渲染基准**（`node scripts/benchmark.mjs`，1440×900、SwiftShader、low）：优化前 1.66 fps / 帧耗时 602ms / 模拟速度 0.44×；优化后 **2.74–2.9 fps / 345–365ms / 0.92–0.94×**。软件渲染仍远低于真实 GPU，但回退路径可用，且模拟追帧接近实时。
+- **GPU 测试链路**：`npm run test:e2e:gpu` 通过 [`playwright.gpu.config.ts`](../../playwright.gpu.config.ts) 以 ANGLE 调用硬件 GPU，用例内断言 `WEBGL_debug_renderer_info` 不是 SwiftShader/llvmpipe；RTX 3070 上 2/2 通过（25.1s + 11.0s）。`--gpu` 基准若仍检测到软件渲染会以非零码失败。CI 的 GitHub 托管 runner 无 GPU，默认配置继续强制 SwiftShader 验证回退路径。
+- 当前仍没有自动 FPS 门槛（无 CI 帧率断言）；可用 `getAppState().fps`/`loop`、DevTools 与基准脚本观测。完整 GPU 数据与命令见 [testing.md §6.2](./testing.md) 与 [scripts/README.md](../../scripts/README.md)。
 
 ---
 
@@ -404,7 +407,7 @@ AIController（controller.ts）
 
 `MatchSimulation` 另有 `debugDamage`、`debugKill`、`debugSetTime`、`debugSetLevel`、`debugAddGold`、`debugResetCooldowns`、`debugSpawnMonster`、`debugSpawnMinion`，用于单测与复现。单测工具函数见 `tests/unit/sim.test.ts`、`ai.test.ts` 顶部。
 
-- 开发辅助脚本（`scripts/` 目前仅保留 5 个文件）：`scripts/capture-screenshots.mjs`（8 张 1440×900 截图）、`scripts/verify-online.mjs`（线上冒烟）、`scripts/benchmark.mjs`（低画质 A/B 基准）、`scripts/smoke.mjs`、`scripts/README.md`。历史开发脚本（perf-inspect / e2e-flow / debug-time / ui-check / screenshot / `src/ui/_debug*` 等）已清理；性能观测改用 `getAppState().fps`/`loop` + DevTools + benchmark。
+- 开发辅助脚本（`scripts/` 目前仅保留 5 个文件）：`scripts/capture-screenshots.mjs`（8 张 1440×900 截图）、`scripts/verify-online.mjs`（线上冒烟）、`scripts/benchmark.mjs`（默认 SwiftShader 低画质 A/B；`--gpu` 为真实 GPU 基准）、`scripts/smoke.mjs`、`scripts/README.md`。历史开发脚本（perf-inspect / e2e-flow / debug-time / ui-check / screenshot / `src/ui/_debug*` 等）已清理；性能观测改用 `getAppState().fps`/`loop` + DevTools + benchmark。
 - 复现一局：`__HONOR_ARENA__.startMatch({ seed: 42, playerHeroId: 'daji', playerRole: 'mid', difficulty: 'normal' })`，或在单测中 `new MatchSimulation({...}); createAIController(sim, 'normal', 42); for (...) { sim.step(1/30); ai.update(1/30); }`。
 - 日志：初始化失败/对局启动失败走 `console.error` 并在界面上给出中文错误/Toast；E2E 断言 0 `pageerror` 与 0 `console.error`。
 
@@ -458,9 +461,10 @@ AIController（controller.ts）
 | 模拟层单文件较大 | `match.ts` ~4,800 行、`skills.ts` ~1,300 行 | 规则集中、便于保证一致性；后续可按职责拆分（伤害/经济/建筑/野区） |
 | 固定步长 1/30 | 模拟精度与性能折中；渲染插值用 `prevPos` | 手感流畅；极低帧率下最多追 12 步（累加器上限 0.75s），超出后丢弃时间债 |
 | 构建体积 | 约 1.8 MB（three 620 kB + 应用 1 MB JS + 187 kB CSS） | 静态托管可接受；后续可按需加载模型/压缩资源 |
-| 软件渲染慢 | E2E 与截图依赖 SwiftShader | CI E2E 约 2–4 分钟、截图每张数秒；真实 GPU 无碍 |
+| 软件渲染慢 | 默认 E2E 与截图依赖 SwiftShader | CI E2E 约 2–4 分钟、截图每张数秒；RTX 3070 GPU E2E 约 36 秒；可用 `npm run test:e2e:gpu` 在本地硬件验收 |
+| GPU 不随 CI | GitHub 托管 runner 无 GPU；RTX 3070 的 GPU E2E/基准为本地实测 | CI 持续验证软件回退；真实硬件性能记录在 [testing.md §6.2](./testing.md)；如需自动门禁需自托管 GPU runner |
 | Lint 告警 | 0 error / 40 warning（未使用变量等；随清理递减） | 不阻断 CI；可逐步清理 |
-| 测试范围 | 单测覆盖 sim/AI/数据/阵容；E2E 2 条主流程 | 视觉回归、跨浏览器、真机性能、长时间稳定性（20:00 突然死亡 → 水晶爆破的整局）仍以手工/CI 为主；后续补 |
+| 测试范围 | 单测覆盖 sim/AI/数据/阵容；E2E 2 条主流程（SwiftShader + 可选 GPU）；RTX 3070 GPU 实测 | 视觉回归、跨浏览器、集显/移动端性能、长时间稳定性（20:00 突然死亡 → 水晶爆破的整局）仍以手工/CI 为主；后续补 |
 | 平衡验证 | 基于设计基线与启发式，无大规模线上数据 | 需要本地自动对局统计/遥测后再调（见 [balance.md](./balance.md)） |
 
 ---

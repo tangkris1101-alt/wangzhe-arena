@@ -9,10 +9,28 @@ import { expect, test, type Page } from '@playwright/test';
  * The app auto-detects SwiftShader and falls back to the low quality preset,
  * so CI does not need a GPU. Gameplay assertions use the public debug API
  * (`window.__HONOR_ARENA__`) to observe the authoritative simulation state.
+ * `npm run test:e2e:gpu` runs the same suite on the host GPU and additionally
+ * asserts that WebGL is hardware-backed (not a silent SwiftShader fallback).
  */
 
 test.describe.configure({ mode: 'serial' });
 test.setTimeout(300_000);
+
+async function assertHardwareRenderer(page: Page): Promise<void> {
+  if (process.env.PW_GPU !== '1') return;
+  const info = await page.evaluate(() => {
+    const c = document.createElement('canvas');
+    const gl = c.getContext('webgl2') ?? c.getContext('webgl');
+    if (!gl) return { renderer: 'no WebGL context', vendor: 'none' };
+    const ext = gl.getExtension('WEBGL_debug_renderer_info');
+    return {
+      renderer: String(ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER)),
+      vendor: String(ext ? gl.getParameter(ext.UNMASKED_VENDOR_WEBGL) : gl.getParameter(gl.VENDOR)),
+    };
+  });
+  console.log(`[gpu-e2e] WebGL: ${info.renderer} · ${info.vendor}`);
+  expect(info.renderer).not.toMatch(/swiftshader|llvmpipe|software|basic render/i);
+}
 
 async function waitForGameReady(page: Page): Promise<void> {
   await page.waitForSelector('.screen-game.is-active', { timeout: 30_000 });
@@ -39,6 +57,7 @@ test('完整流程：菜单/图鉴/设置/选人/商店/暂停/计分板/战斗/
 
   await page.goto('/');
   await page.waitForSelector('#dsh-ui-root');
+  await assertHardwareRenderer(page);
   await expect(page.locator('.screen-menu.is-active')).toBeVisible();
 
   // --- codex / guide / settings -------------------------------------------
@@ -222,6 +241,7 @@ test('胜利结算、再来一局与暂停返回大厅', async ({ page }) => {
   });
   await page.goto('/');
   await page.waitForSelector('#dsh-ui-root');
+  await assertHardwareRenderer(page);
   await startMatchFromMenu(page, 'houyi');
   await page.evaluate(() => window.__HONOR_ARENA__!.debugWin('blue'));
   await expect(page.locator('.screen-postgame.is-active')).toBeVisible({ timeout: 30_000 });

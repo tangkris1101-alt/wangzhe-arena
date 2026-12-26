@@ -12,9 +12,12 @@ npm run build      # 类型检查 + 生产构建
 npm run preview    # 预览 dist（http://127.0.0.1:4173）
 npx playwright test  # 先 build，再跑浏览器端到端测试
 npm run check      # lint + typecheck + unit + build
+npm run test:e2e:gpu  # 可选（需本机 GPU）：ANGLE 硬件渲染跑同一套 E2E
+npm run bench:gpu     # 可选（需本机 GPU）：高画质帧率/模拟速度基准
 ```
 
 环境要求：Node.js ≥ 22.12（推荐 24 LTS）、支持 WebGL 2 的现代桌面浏览器。
+默认 E2E 固定 SwiftShader（与 CI 一致）；GPU 模式会断言 WebGL 渲染器不是软件回退，详见 [scripts/README.md](./scripts/README.md)。
 
 ## 目录约定
 
@@ -37,6 +40,7 @@ npm run check      # lint + typecheck + unit + build
 3. `npm run test`
 4. `npm run build`
 5. `npx playwright test`
+6. （有独立显卡时可选）`npm run test:e2e:gpu` 与 `npm run bench:gpu`；改动渲染/画质路径时请记录前后数据。
 
 保持模拟层与渲染层解耦：玩法规则写入 `sim/`，表现层只读取状态与消费 `SimEvent`。
 新增英雄时，请同时更新 `data/heroes.ts`、`sim/skills.ts`（若技能有特殊机制）、

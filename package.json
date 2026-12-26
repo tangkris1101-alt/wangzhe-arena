@@ -35,6 +35,9 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:e2e": "npm run build && playwright test",
+    "test:e2e:gpu": "npm run build && playwright test -c playwright.gpu.config.ts",
+    "bench": "node scripts/benchmark.mjs",
+    "bench:gpu": "node scripts/benchmark.mjs --gpu",
     "check": "npm run lint && npm run typecheck && npm run test && npm run build",
     "ci": "npm run check && playwright test"
   },

@@ -11,7 +11,7 @@
                  ┌──────────────────────────────────────────────┐
   手工/线上验收  │ scripts/verify-online.mjs · 8 张截图 · 人工清单 │  发布前 / 改动后
                  ├──────────────────────────────────────────────┤
-  E2E（2 用例）  │ Playwright：生产构建 + Chromium + SwiftShader  │  CI 每次 push/PR
+  E2E（2 用例）  │ Playwright：生产构建 + Chromium（SwiftShader/GPU） │  CI + 本地 GPU 验收
                  ├──────────────────────────────────────────────┤
   单元测试（93） │ Vitest（node）：sim 67 · AI 12 · data 10 · lineup 4 │  CI + 本地
                  ├──────────────────────────────────────────────┤
@@ -21,6 +21,7 @@
 
 - **模拟层**是质量核心：规则、数值、确定性、AI 都可在 Node 中直接测试，不依赖浏览器与 GPU。
 - **表现层**通过 E2E 与截图/人工验收覆盖；E2E 用调试 API 断言真实模拟状态，而不是只检查 DOM 文案。
+- **真实 GPU 路径**：除默认 SwiftShader 门禁外，提供 `npm run test:e2e:gpu`（ANGLE 调用硬件 GPU）与 `npm run bench:gpu`，测试中断言 WebGL 渲染器不是软件回退，并记录 RTX 3070 实测帧率。
 - **不夸大**：未建立自动覆盖率门禁、视觉回归对比或跨浏览器矩阵；这些在 §9 中列为已知测试债。
 
 ### 1.1 当前质量基线（2026-12-27 核验）
@@ -29,13 +30,15 @@
 |---|---|---|---|
 | Lint | `npm run lint` | ✅ 通过：**0 errors / 40 warnings**（未使用变量、`prefer-const` 等非阻断告警；随清理递减） | 本地运行；CI Lint 步骤通过 |
 | 类型检查 | `npm run typecheck` | ✅ 通过（`tsc --noEmit`，strict） | 本地 + CI |
-| 单元测试 | `npm run test` | ✅ **93 / 93**（4 文件；约 31–35s） | 本地 2026-12-27 01:47 复跑；CI Unit 步骤通过 |
-| 构建 | `npm run build` | ✅ 105 模块；约 1.77 MB；369ms | 本地 + CI |
+| 单元测试 | `npm run test` | ✅ **93 / 93**（4 文件；约 31–47s，视机器负载） | 本地 2026-12-27 复跑；CI Unit 步骤通过 |
+| 构建 | `npm run build` | ✅ 105 模块；约 1.8 MB；约 0.3s | 本地 + CI |
 | E2E | `npx playwright test` | ✅ **2 / 2 通过**（约 2–4 分钟，视 CPU 负载；Chromium headless） | CI E2E 步骤；lead 本地 2026-12-27 复跑 |
+| GPU E2E | `npm run test:e2e:gpu` | ✅ **2 / 2 通过**（RTX 3070 + ANGLE D3D11：25.1s + 11.0s；断言硬件 WebGL） | 本地 2026-12-27 实测；日志打印 NVIDIA D3D11 渲染器 |
+| GPU 基准 | `npm run bench:gpu` | ✅ 1440×900 极致 **55.5 fps** / 18.0ms / 模拟 0.99×；1080p 极致 56.5 fps | 本地 RTX 3070；详见 §6.2 |
 | CI | GitHub Actions | ✅ 全绿 | [GitHub Actions CI](https://github.com/tangkris1101-alt/wangzhe-arena/actions/workflows/ci.yml) |
 | 线上验证 | `node scripts/verify-online.mjs` | ✅ 通过：菜单 → 选人 3D 预览 → 对局（10 英雄 / 18 塔）→ 胜利结算，0 console error | [在线地址](https://tangkris1101-alt.github.io/wangzhe-arena/) |
 
-> **E2E 运行提示**：E2E 使用 SwiftShader 软件渲染，CPU 占用高。文档核对期间，在一次与截图/其他浏览器任务并发的本地重跑中，首个用例超时；独占运行（lead 复跑）与 CI 均为 2/2 通过。建议本地重跑 E2E 时不要并行执行截图脚本；CI 已设置 `retries: 2` 与 300s 用例超时，请以完整 CI 结果为准。
+> **E2E 运行提示**：默认 E2E 使用 SwiftShader 软件渲染，CPU 占用高。文档核对期间，在一次与截图/其他浏览器任务并发的本地重跑中，首个用例超时；独占运行（lead 复跑）与 CI 均为 2/2 通过。建议本地重跑 E2E 时不要并行执行截图脚本；CI 已设置 `retries: 2` 与 300s 用例超时，请以完整 CI 结果为准。有独立显卡时改用 `npm run test:e2e:gpu`（RTX 3070 上约 36 秒），但正式门禁仍以默认 SwiftShader 路径和 CI 结果为准。
 
 ---
 
@@ -105,7 +108,9 @@ npx vitest run tests/unit/ai.test.ts -t "难度"     # 名称过滤
 
 ## 3. 端到端测试（Playwright）
 
-**配置**（[`playwright.config.ts`](../../playwright.config.ts)）：`testDir: tests/e2e`、`fullyParallel: false`、`workers: 1`、`timeout: 240_000`、`expect.timeout: 15_000`、`retries: CI ? 2 : 0`；`baseURL http://127.0.0.1:4173`；`webServer = npm run preview -- --port 4173`（非 CI 复用已存在服务）；Chromium 启动参数 `--use-angle=swiftshader --enable-unsafe-swiftshader --disable-gpu-sandbox`；失败时保留 trace / video / 失败截图；CI 额外输出 HTML 报告。
+**默认配置**（[`playwright.config.ts`](../../playwright.config.ts)）：`testDir: tests/e2e`、`fullyParallel: false`、`workers: 1`、`timeout: 300_000`、`expect.timeout: 15_000`、`retries: CI ? 2 : 0`；`baseURL http://127.0.0.1:4173`；`webServer = npm run preview -- --port 4173`（非 CI 复用已存在服务）；Chromium 启动参数 `--use-angle=swiftshader --enable-unsafe-swiftshader --disable-gpu-sandbox`；失败时保留 trace / video / 失败截图；CI 额外输出 HTML 报告。
+
+**GPU 配置**（[`playwright.gpu.config.ts`](../../playwright.gpu.config.ts)）：继承默认配置，`retries: 0`、`reporter: list`，启动参数改为 `--enable-gpu --ignore-gpu-blocklist --use-angle=<PW_ANGLE|d3d11|metal|gl>`（Windows 默认 `d3d11`，macOS 默认 `metal`，其它默认 `gl`）。配置设置 `PW_GPU=1` 后，用例中的 `assertHardwareRenderer()` 会读取 `WEBGL_debug_renderer_info`，打印实际渲染器并断言其不是 `swiftshader|llvmpipe|software`；因此 GPU 模式不会在“偷偷回退到软件渲染”时误报通过。CI 不使用该配置（GitHub 托管 runner 无 GPU），继续固定 SwiftShader。
 
 **用例**（[`tests/e2e/game.spec.ts`](../../tests/e2e/game.spec.ts)，`serial` 模式）：
 
@@ -116,6 +121,7 @@ npx vitest run tests/unit/ai.test.ts -t "难度"     # 名称过滤
 
 - 截图产物：`test-results/hero-select.png`、`shop.png`、`gameplay.png`、`postgame-defeat.png`、`postgame-victory.png`（失败时另有 trace/video）。
 - E2E 依赖真实生产构建与 WebGL；`base: './'` 使其同样适用于子路径部署。
+- GPU 模式下两用例在本机 RTX 3070 用时 **25.1s + 11.0s**（合计约 36s），远快于 SwiftShader 的 2–4 分钟；此模式还验证了浏览器硬件加速 + ANGLE 下的完整对局链路，而不仅是简单的 WebGL 上下文探测。
 
 **运行**：
 
@@ -123,10 +129,11 @@ npx vitest run tests/unit/ai.test.ts -t "难度"     # 名称过滤
 npm run build
 npx playwright test                    # 2 用例，约 2–4 分钟（视 CPU 负载）
 npx playwright test --headed           # 有头调试
+npm run test:e2e:gpu                   # 可选：本机 GPU（ANGLE）运行同一套用例，含硬件渲染断言
 npx playwright show-report             # 查看 HTML 报告（CI artifact 14 天）
 ```
 
-**辅助脚本**（非 CI 门禁，`scripts/` 目前仅 5 个文件）：`scripts/smoke.mjs`（1440×900 冒烟截图）、`scripts/capture-screenshots.mjs`（生成 `docs/screenshots/` 的 8 张图）、`scripts/verify-online.mjs`（线上冒烟）、`scripts/benchmark.mjs`（低画质 A/B 基准）与 `scripts/README.md`。历史开发脚本（perf-inspect / e2e-flow / debug-time / ui-check / screenshot、`src/ui/_debug*`、`src/ui/screenshots/` 等）已清理；`artifacts/` 与 `test-results/` 均被 `.gitignore` 忽略。
+**辅助脚本**（非 CI 门禁，`scripts/` 目前仅 5 个文件）：`scripts/smoke.mjs`（1440×900 冒烟截图）、`scripts/capture-screenshots.mjs`（生成 `docs/screenshots/` 的 8 张图）、`scripts/verify-online.mjs`（线上冒烟）、`scripts/benchmark.mjs`（SwiftShader 低画质 A/B；`--gpu` 切换真实 GPU 基准）与 `scripts/README.md`。历史开发脚本（perf-inspect / e2e-flow / debug-time / ui-check / screenshot、`src/ui/_debug*`、`src/ui/screenshots/` 等）已清理；`artifacts/` 与 `test-results/` 均被 `.gitignore` 忽略。
 
 ---
 
@@ -148,6 +155,7 @@ npx playwright show-report             # 查看 HTML 报告（CI artifact 14 天
   10. 上传 `playwright-report/`（`if: always()`，14 天）
   11. 上传 `dist/`（`if: success()`，命名 `wangzhe-arena-dist`，14 天）
 - 说明：CI 不直接调用 `npm run ci`，而是等价地分步执行（便于定位失败步骤）；`npm run ci` 供本地一键复现。ESLint 0 error 即通过，warning 不阻断。
+- GPU 验收不在 CI：GitHub 托管的 `ubuntu-latest` runner 没有 GPU，因此 CI 固定 SwiftShader 并专门验证软件回退；真实 GPU 验收由本地 `npm run test:e2e:gpu` / `npm run bench:gpu` 完成（见 §6.2）。
 - 最近结果：**全绿** — [GitHub Actions CI](https://github.com/tangkris1101-alt/wangzhe-arena/actions/workflows/ci.yml)。
 
 ### 4.2 `.github/workflows/deploy.yml`
@@ -165,6 +173,10 @@ npm run lint && npm run typecheck && npm run test && npm run build
 npx playwright install chromium      # 首次
 npx playwright test
 # 或：npm run ci  （= npm run check + playwright test）
+
+# 有 GPU 的机器可选：
+npm run test:e2e:gpu                 # 硬件 GPU 跑同一套 E2E，断言非软件渲染
+npm run bench:gpu                    # 高画质 GPU 基准（默认 1440×900）
 ```
 
 ---
@@ -202,7 +214,7 @@ npx playwright test
 | 计分板 | 按住 `Tab` 显示双方 KDA/补刀/金币/伤害/承伤/治疗/装备；松开隐藏；窗口失焦自动隐藏。 |
 | 暂停 | `Esc` 暂停/恢复；暂停中音乐降低、模拟冻结；设置可改；投降/返回大厅需二次确认。 |
 | 播报 | 一血、击杀、连杀、推塔、水晶告急、暴君/主宰、突然死亡公告与音效；击杀播报与播报条不重叠。 |
-| 性能 | 1440×900 中端独显/核显目标 ≥ 50–60 FPS；低画质明显减负；长时间对局后无内存持续上涨（观察 10 分钟以上）；切换标签页自动暂停。 |
+| 性能 | RTX 3070 已实测：极致 1440×900 55.5 fps、1080p 56.5 fps、2× DPR 56.4 fps；中端集显目标 ≥ 50–60 FPS；低画质明显减负；长时间对局后无内存持续上涨（观察 10 分钟以上）；切换标签页自动暂停。 |
 
 ### 5.4 对局流程
 
@@ -230,19 +242,78 @@ npx playwright test
 |---|---|
 | 上限 | 每队存活小兵 45；弹道 160；区域效果 80；HUD 刷新 80ms；AI 思考 0.14–0.55s；团队协调 ~0.3s；单帧最多追 12 个模拟步（累加器上限 0.75s）；相机距离 >62 格隐藏实体视图 |
 | 画质 | 流畅（0.65x、无阴影/Bloom/点光、粒子 0.32、草 0.25、隐藏小型装饰；软件渲染 3D 再乘 0.75 = 0.4875x） / 均衡（1.25x、1024 阴影、Bloom、粒子 0.75、草 0.65） / 极致（2.0x、2048 阴影、Bloom、粒子/草 1.0） |
-| 构建 | 约 1.77 MB：`index.html` 1.18 kB、CSS 186.90 kB（gzip 34.27）、`three` 619.96 kB（gzip 154.09）、`index` 999.74 kB（gzip 295.03） |
-| 运行时观测 | `window.__HONOR_ARENA__.getAppState()` → `fps`（0.5s 平滑）、`loop.{frames,pausedFrames,steps,dtSum}`；设置 → 显示 FPS；`scripts/benchmark.mjs`（1440×900 SwiftShader low 的帧率/帧耗时/模拟速度）；DevTools Performance / Memory 面板观察 draw call、三角量与堆内存 |
-| 软件渲染 | 自动检测 SwiftShader/llvmpipe → 自动“流畅”并进一步降到 0.4875x 3D 分辨率；截图与 E2E 在 SwiftShader 下运行较慢属预期 |
-| 性能 A/B | 优化前 1.66 fps / 602ms / 模拟 0.44×；优化后 2.9 fps / 345ms / 0.92×（`scripts/benchmark.mjs`，SwiftShader low，1440×900） |
+| 构建 | 约 1.8 MB：`index.html` 1.18 kB、CSS 186.90 kB（gzip 34.27）、`three` 619.96 kB（gzip 154.09）、`index` 1,000.90 kB（gzip 295.39） |
+| 运行时观测 | `window.__HONOR_ARENA__.getAppState()` → `fps`（0.5s 平滑）、`loop.{frames,pausedFrames,steps,dtSum}`；设置 → 显示 FPS；`scripts/benchmark.mjs`（SwiftShader low / `--gpu` 硬件 GPU）；DevTools Performance / Memory 面板观察 draw call、三角量与堆内存 |
+| 软件渲染 | 自动检测 SwiftShader/llvmpipe → 自动“流畅”并进一步降到 0.4875x 3D 分辨率；截图与默认 E2E 在 SwiftShader 下运行较慢属预期；实测 2.74–2.9 fps、模拟速度 0.92–0.94× |
+| 性能 A/B | 优化前 1.66 fps / 602ms / 模拟 0.44×；优化后 2.74–2.9 fps / 345–365ms / 0.92–0.94×（`scripts/benchmark.mjs`，SwiftShader low，1440×900） |
+| GPU 实测 | RTX 3070 + ANGLE D3D11：极致 1440×900 55.5 fps / 18.0ms / 模拟 0.99×；1080p 56.5 fps；2× DPR 56.4 fps；GPU E2E 2/2 通过（36.1s） |
 
-**未建立自动性能门槛**：没有 Lighthouse/Cypress 性能预算或 CI FPS 断言；以上为设计护栏与手工观测。后续可增加性能基线快照比对与真实设备帧率抽检（见 [roadmap](./roadmap.md)）。
+**未建立自动性能门槛**：没有 Lighthouse/Cypress 性能预算或 CI FPS 断言；以上为设计护栏、本地基准与观测。后续可增加性能基线快照比对与集显/低端设备抽检（见 [roadmap](./roadmap.md)）。
 
-### 6.2 兼容性
+### 6.2 GPU 实测（RTX 3070 · ANGLE D3D11）
+
+**目的**：证明测试与基准不仅能跑 SwiftShader 软件回退，也能通过 ANGLE 调用真实 GPU 渲染；同时给出真实硬件上的可复现性能基线。默认 CI 不依赖 GPU，GPU 模式是本地验收项。
+
+**环境**：Windows；NVIDIA GeForce RTX 3070；Chromium headless（Playwright 1.66）；`--enable-gpu --ignore-gpu-blocklist --use-angle=d3d11`；Node 25.9；每项采样 16s；页面地址 `/?quality=<预设>`。通过 `WEBGL_debug_renderer_info` 读到的渲染器为：
+
+```text
+ANGLE (NVIDIA, NVIDIA GeForce RTX 3070 (0x00002484) Direct3D11 vs_5_0 ps_5_0, D3D11)
+```
+
+应用检测到非软件渲染器后使用所选画质（未指定时默认 high）；`--gpu` 基准会在渲染器仍是 SwiftShader/llvmpipe 时以非零码失败，避免“假 GPU 验收”。基准脚本：[`scripts/benchmark.mjs`](../../scripts/benchmark.mjs)（`npm run bench:gpu`）。
+
+| 设置 | 画质 | 分辨率 / 像素比 | 平均帧率 | 帧耗时 | 模拟速度 |
+|---|---|---|---:|---:|---:|
+| 1440×900 · 1× DPR | 极致 high | 1440×900 / 1.0 | 55.52 fps | 18.0 ms | 0.99× |
+| 1920×1080 · 1× DPR | 极致 high | 1920×1080 / 1.0 | 56.46 fps | 17.7 ms | 1.00× |
+| 1440×900 · 2× DPR | 极致 high | 2880×1800 / 2.0 | 56.38 fps | 17.7 ms | 1.00× |
+| 1440×900 · 1× DPR | 均衡 medium | 1440×900 / 1.0 | 55.84 fps | 17.9 ms | 0.99× |
+| 1440×900 · 1× DPR | 流畅 low | 1440×900 / 0.65 | 57.47 fps | 17.4 ms | 1.00× |
+
+- 所有档位集中在 **55.5–57.5 fps**，接近 60Hz 垂直同步上限；高画质相对低画质没有明显掉帧，模拟速度 0.99–1.00×。该结果仅代表 RTX 3070 台式机，不代表集显/移动端。
+- 低画质流程未被软件回退逻辑误降分辨率：在 GPU 上 `pixelRatio=0.65`、画布 1440×900 → 936×585；只有 SwiftShader 才叠乘 0.75（0.4875×、1440×900 → 702×438）。
+
+**整帧渲染统计**（`renderer.info`，关闭 `autoReset` 后累加并按呈现帧数取平均；高/中画质包含阴影、Bloom 与后处理 pass，不能与单 pass 几何量直接比较）：
+
+| 画质 | 平均 draw calls / 帧 | 平均三角 / 帧 | 主要 pass |
+|---|---:|---:|---|
+| 极致 high | 1,246–1,258 | 1,471,853–1,474,648 | 主场景 + 2048 阴影 + Bloom + 最终合成 |
+| 均衡 medium | 1,247 | 1,290,485 | 主场景 + 1024 阴影 + Bloom + 最终合成 |
+| 流畅 low | 661–666 | 507,680–509,897 | 单 pass，无阴影/Bloom |
+
+**SwiftShader A/B 对照**（同一脚本默认模式，low，1440×900；多次采样）：
+
+| 阶段 | 平均帧率 | 帧耗时 | 模拟速度 |
+|---|---:|---:|---:|
+| 优化前 | 1.66 fps | 602 ms | 0.44× |
+| 优化后 | 2.74–2.9 fps | 345–365 ms | 0.92–0.94× |
+
+优化后画布降到 702×438（软件模式 0.4875×），整帧约 666 draw calls / 50.8 万三角；模拟追帧接近实时，帧耗时较优化前下降约 40%–43%。该路径用于无 GPU 的 CI 与低端回退，不代表硬件 GPU 帧率。
+
+**GPU E2E**：`npm run test:e2e:gpu` 在 RTX 3070 上 **2 / 2 通过**，两个用例分别用时 **25.1s** 与 **11.0s**；关闭手动 preview 后由 `webServer` 自动启动复跑一次，结果为 25.9s + 11.3s、同样 2/2 通过。日志输出：
+
+```text
+[gpu-e2e] WebGL: ANGLE (NVIDIA, NVIDIA GeForce RTX 3070 (0x00002484) Direct3D11 vs_5_0 ps_5_0, D3D11) · Google Inc. (NVIDIA)
+```
+
+该命令复用同一套用例，额外执行 `assertHardwareRenderer()`；这说明渲染测试能够使用真实 GPU 完整跑通菜单、选人、对局与结算。复跑命令：
+
+```bash
+npm run test:e2e:gpu                 # GPU E2E（需本机可用 GPU；PW_ANGLE 可换后端）
+npm run bench:gpu                    # 默认 high、1440×900、16s
+node scripts/benchmark.mjs --gpu --quality=medium
+BENCH_DPR=2 node scripts/benchmark.mjs --gpu
+```
+
+> CI 说明：GitHub 托管的 `ubuntu-latest` 没有硬件 GPU，默认工作流仍强制 SwiftShader，保证 CI 在无 GPU 环境稳定并验证回退路径；GPU 数字来自本机验收，不作为 CI 门禁。
+
+### 6.3 兼容性
 
 | 维度 | 结论 |
 |---|---|
-| 浏览器 | CI 自动化：Chromium（Playwright 1.66，SwiftShader）。目标：桌面 Chrome / Edge（推荐，WebGL 2 + 硬件加速）。Firefox 理论可用，未纳入自动验证；Safari 未验证。 |
-| 分辨率 | 截图/验收：1440×900；CSS 断点覆盖 ≤1280、≤1366、≥1700 宽度与 ≤700/780/800 高度；E2E 使用 1280×720。 |
+| 浏览器 | CI 自动化：Chromium（Playwright 1.66，SwiftShader）。本地 GPU 自动化：Chromium + ANGLE D3D11（RTX 3070 已验证）。目标：桌面 Chrome / Edge（推荐，WebGL 2 + 硬件加速）。Firefox 理论可用，未纳入自动验证；Safari 未验证。 |
+| GPU | NVIDIA RTX 3070（ANGLE D3D11）已实测；AMD / Intel 集显、Apple Silicon、Android / iOS 未认证。 |
+| 分辨率 | 截图/验收：1440×900；GPU 基准覆盖 1440×900、1920×1080 与 2× DPR；CSS 断点覆盖 ≤1280、≤1366、≥1700 宽度与 ≤700/780/800 高度；E2E 使用 1280×720。 |
 | 设备 | 桌面键鼠；移动端触控、手柄未实现（页面有 viewport meta，但操作与布局按桌面设计）。 |
 | 运行环境 | Node ≥ 22.12（推荐 24 LTS）；npm；构建产物为纯静态文件，可部署到任意静态托管（已配 GitHub Pages 子路径）。 |
 | 网络 / 隐私 | 无后端、无遥测、无外链字体/图片请求；仅浏览器 `localStorage` 存设置。 |
@@ -281,7 +352,8 @@ npx playwright test
 - **新增英雄/技能**：在 `sim.test.ts` 补「技能可施放 + 命中/治疗/护盾 + 失败路径 + 关键机制/被动」；在 `data.test.ts` 的定位覆盖与技能完整性断言中自动覆盖；必要时在 `ai.test.ts` 补 AI 施法顺序。
 - **新增装备**：在 `sim.test.ts#items` 补购买/出售/被动触发/冷却/优先级边界；`data.test.ts` 校验价格与字段。
 - **AI 改动**：保持确定性与性能断言；新增行为需同时验证 easy/normal/hard 的可观察差异，避免只写“跑完不崩”。
-- **UI / 新界面**：E2E 用 `data-*` 钩子选择器，断言真实状态（`getSim`/`getSnapshot`）而非仅文本；新增主流程时优先扩展现有 serial 用例或新建独立用例，控制总时长 ≤ 3 分钟。
+- **UI / 新界面**：E2E 用 `data-*` 钩子选择器，断言真实状态（`getSim`/`getSnapshot`）而非仅文本；新增主流程时优先扩展现有 serial 用例或新建独立用例；默认 SwiftShader 路径约 2–4 分钟，GPU 模式约 36 秒，避免无谓等待。
+- **渲染 / 性能改动**：跑默认 SwiftShader 基准与 `npm run bench:gpu` 对照；涉及画质/渲染路径时再跑 `npm run test:e2e:gpu`，确认没有误触发软件回退或破坏高画质路径。
 - **数值改动**：同步 `balance.md`、`data.test.ts` 与 `sim.test.ts` 中硬编码期望；优先用常量/公式断言而非魔法数字。
 - **性能改动**：用 `getAppState().loop`、DevTools 或新增基准记录前后对比；避免在循环内新增每帧 A* 或 DOM 重建。
 
@@ -296,7 +368,8 @@ npx playwright test
 | 无视觉回归 | 截图需人工查看；E2E 只断言关键 DOM/状态 | 可加像素阈值对比（注意字体/GPU 差异） |
 | 跨浏览器空白 | 仅 Chromium 自动化；Firefox/Safari 与移动端未验证 | 发布前手工抽查；后续加 Playwright Firefox/WebKit（WebGL 依赖较重） |
 | 软件渲染慢 | SwiftShader 下 E2E 约 2–4 分钟，截图每张数秒；并发时可能触发 300s 超时 | CI 已配重试；本地独占运行；不要并发截图与 E2E |
+| GPU 验收不在 CI | GitHub 托管 runner 无 GPU；`test:e2e:gpu` / `bench:gpu` 只在本地 RTX 3070 验证过 | CI 继续覆盖 SwiftShader 回退；如需自动门禁需自托管 GPU runner（当前不引入） |
 | 整局 20:00 突然死亡 | 单测用 `debugSetTime` 覆盖规则；E2E 未实际跑满 20 分钟完整局 | 手工会话/`debugAdvance` 抽查；后续可加“快进到 19:55”的 E2E |
 | 线上链路不在 CI | `verify-online.mjs` 为手动/发布后执行，GitHub Action 不轮询线上 | 发布后执行并记录；可加定时 smoke（谨慎频次） |
-| 单测时长 | 全量约 31–35s（AI 240s 对局 2 次等） | 可接受；如需加速可缩短 AI 对局或拆分并行 |
+| 单测时长 | 全量约 31–47s（AI 240s 对局 2 次等；随机器负载波动） | 可接受；如需加速可缩短 AI 对局或拆分并行 |
 | 历史脚本已清理 | `scripts/` 现仅保留 `smoke.mjs`、`capture-screenshots.mjs`、`verify-online.mjs`、`benchmark.mjs`、`README.md`；原 perf-inspect / e2e-flow / debug-time / ui-check / screenshot 等已删除 | 性能观测使用 `scripts/benchmark.mjs` + `getAppState().fps`/`loop` + DevTools；正式门禁以 Vitest + Playwright 为准 |

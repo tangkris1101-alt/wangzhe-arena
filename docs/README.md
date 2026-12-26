@@ -41,7 +41,7 @@
 | [game-design.md](./design/game-design.md) | 设计目标、对局生命周期、地图/时间轴、兵线/塔/水晶/野区/Boss、经济/成长、10 英雄、操作、界面、AI、胜负与设计边界 |
 | [art-direction.md](./design/art-direction.md) | 视觉定位/色板、渲染栈、10 英雄/6 野怪/3 级塔/4 类小兵/水晶/场景、VFX/后处理、UI、音频、画质分级与性能、截图说明 |
 | [balance.md](./design/balance.md) | 战斗公式/上限、英雄基线/成长、技能规律与连招、24 件装备、铭文、经济/塔/野区、AI 节奏观察、已知偏差、调参清单 |
-| [testing.md](./design/testing.md) | 测试策略、93 项单测明细、2 项 E2E 步骤、CI 工作流、手工验收清单、性能/兼容性、调试复现、测试债 |
+| [testing.md](./design/testing.md) | 测试策略、93 项单测明细、2 项 E2E 步骤、GPU E2E/基准实测、CI 工作流、手工验收清单、性能/兼容性、测试债 |
 | [deployment.md](./design/deployment.md) | 线上状态、CI/Pages 架构、本地命令/URL 参数、构建产物、Pages 配置/发布/回滚、上线检查、验证、排障、隐私 |
 | [roadmap.md](./design/roadmap.md) | 已完成、已知限制、P1/P2/P3 路线、性能与测试后续、发布检查清单、参与方式 |
 
@@ -86,11 +86,13 @@
 | `npm run test` | 93 / 93 通过（sim 67、AI 12、data 10、lineup 4） |
 | `npm run build` | 通过（Vite 8 / TS 6 / Three 0.188） |
 | `npx playwright test` | 2 / 2 通过（约 2–4 分钟，视机器负载） |
+| `npm run test:e2e:gpu` | 2 / 2 通过（RTX 3070 · ANGLE D3D11；25.1s + 11.0s，断言硬件 WebGL） |
 | GitHub Actions CI | 全绿（[CI 工作流](https://github.com/tangkris1101-alt/wangzhe-arena/actions/workflows/ci.yml)） |
 | GitHub Pages | 已上线并通过 `scripts/verify-online.mjs` 验证 |
-| 低画质性能基准 | SwiftShader 1.66 → 2.9 fps（帧耗时 602 → 345ms，模拟速度 0.44×→0.92×） |
+| GPU 高画质基准 | RTX 3070：1440×900 极致 55.5 fps / 18.0ms；1080p 极致 56.5 fps；模拟速度 0.99–1.00× |
+| 低画质性能基准 | SwiftShader 1.66 → 2.74–2.9 fps（帧耗时 602 → 345–365ms，模拟速度 0.44×→0.92–0.94×） |
 
-> 性能数字来自无 GPU 的 SwiftShader headless 环境，仅用于 A/B 与回归参考；真实 GPU 帧率需在目标设备实测。基准脚本：[scripts/benchmark.mjs](../scripts/benchmark.mjs)。
+> **两种渲染路径**：CI 默认的 `npx playwright test` 固定 SwiftShader（GitHub 托管 runner 无 GPU），验证软件回退；`npm run test:e2e:gpu` 与 `npm run bench:gpu` 通过 `playwright.gpu.config.ts` / ANGLE 调用本机 GPU，并在脚本/测试中断言渲染器不是软件回退。完整环境、原始数据与口径见 [testing.md §6](./design/testing.md)。基准脚本：[scripts/benchmark.mjs](../scripts/benchmark.mjs)。
 
 ---
 

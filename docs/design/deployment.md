@@ -15,8 +15,9 @@
 | CI 状态 | ✅ 全绿：[GitHub Actions CI](https://github.com/tangkris1101-alt/wangzhe-arena/actions/workflows/ci.yml) |
 | 线上验证 | ✅ 菜单 → 英雄选择（3D 预览挂载）→ 对局（10 英雄 / 18 塔）→ 胜利结算，**0 console error**（`scripts/verify-online.mjs`） |
 | 架构 | 纯静态：无后端、无数据库、无环境变量/密钥；浏览器直接访问 Pages |
-| 构建产物 | 约 1.77 MB（`dist/`）；哈希文件名，可长期缓存 |
+| 构建产物 | 约 1.8 MB（`dist/`）；哈希文件名，可长期缓存 |
 | 运行要求 | 桌面浏览器 + WebGL 2 + 硬件加速（推荐 Chrome / Edge） |
+| GPU 验收 | RTX 3070 + ANGLE D3D11：`test:e2e:gpu` 2/2、`bench:gpu` 极致 1440×900 55.5 fps；GitHub CI 无 GPU，固定 SwiftShader |
 | 许可 | 代码 MIT；运行时仅 `three`（MIT）；美术/音频全程序化原创 |
 
 > 验证命令：`node scripts/verify-online.mjs`（默认访问上述 URL）；也可用 `ONLINE_URL=http://127.0.0.1:4173/ node scripts/verify-online.mjs` 验证本地预览。脚本会检查菜单、选人 3D 预览、开局 10 英雄/18 塔，并输出 `console.error` / `pageerror` 数量。
@@ -76,11 +77,16 @@ npm run lint                # ESLint（0 error 通过；允许 warning）
 npm run test                # Vitest：93 项
 npx playwright test         # E2E：2 项（需已 build，或由 webServer 调 preview）
 npm run test:e2e            # npm run build && playwright test
+npm run test:e2e:gpu        # 可选：硬件 GPU（ANGLE）跑同一套 E2E，并断言非软件渲染
+npm run bench               # SwiftShader 低画质 A/B 基准（12s 采样）
+npm run bench:gpu           # 可选：GPU 高画质基准（默认 1440×900、high、16s）
 npm run check               # lint + typecheck + unit + build
 npm run ci                  # check + playwright test（本地一键复现 CI）
 ```
 
 > `npm run test:e2e` 会先 build 再跑 Playwright；Playwright 配置的 `webServer` 为 `npm run preview -- --port 4173`，本地默认复用已存在的 4173 服务（`reuseExistingServer: !process.env.CI`）。运行 E2E 前请确保端口空闲或已有最新 preview。
+>
+> **GPU 与 CI 的分工**：`npx playwright test`（默认配置）固定使用 SwiftShader，GitHub Actions 也运行该路径，确保无 GPU runner 上稳定并覆盖软件回退；`npm run test:e2e:gpu`（[`playwright.gpu.config.ts`](../../playwright.gpu.config.ts)）通过 ANGLE 使用本机 GPU，在 RTX 3070 上实测 2/2 通过，测试内会断言渲染器不是 SwiftShader/llvmpipe。`bench:gpu` 若仍拿到软件渲染器会以非零码失败。GPU 结果属于本地硬件验收，不是 CI 门禁。
 
 ### 3.3 URL 参数
 
@@ -105,10 +111,10 @@ GitHub Pages 上运行的是 `dist/` 的静态文件；本地用 `npm run previe
 |---|---:|---:|---|
 | `dist/index.html` | 1.18 kB | 0.67 kB | 入口，含标题/描述/主题色/启动屏 |
 | `dist/assets/three-[hash].js` | 619.96 kB | 154.09 kB | Three.js（独立 chunk） |
-| `dist/assets/index-[hash].js` | 999.74 kB | 295.03 kB | 应用代码（模拟/渲染/UI/音频/数据） |
+| `dist/assets/index-[hash].js` | 1,000.90 kB | 295.39 kB | 应用代码（模拟/渲染/UI/音频/数据） |
 | `dist/assets/index-[hash].css` | 186.90 kB | 34.27 kB | 主题、菜单、选人、HUD、叠层、结算等 |
 | `dist/favicon.svg` | ~0.7 kB | — | 站点图标（来自 `public/`） |
-| **合计** | **约 1.77 MB** | JS+CSS gzip 约 483 kB | 105 个模块；构建约 0.4s |
+| **合计** | **约 1.8 MB** | JS+CSS gzip 约 484 kB | 105 个模块；构建约 0.3–0.8s |
 
 - `build.target: 'es2022'`、`sourcemap: false`、`chunkSizeWarningLimit: 1800`；无静态资源外链（无字体/图片/音频下载），首屏仅加载 HTML + CSS + 两个 JS。
 - 如需进一步瘦身：按需懒加载 `render/models/**`、压缩/合并模型、分离 `ui/demo`（demo 仅 dev 使用，不进入生产入口）；见 [roadmap](./roadmap.md)。
@@ -145,6 +151,7 @@ GitHub Pages 上运行的是 `dist/` 的静态文件；本地用 `npm run previe
 
 - [ ] `npm run lint`（0 error）、`npm run typecheck`、`npm run test`（93/93）、`npm run build` 通过。
 - [ ] `npx playwright test` 2/2 通过（独占运行，避免并发截图任务）。
+- [ ] 可选（有 GPU 时）：`npm run test:e2e:gpu` 2/2 通过，`npm run bench:gpu` 记录当前硬件帧率并同步 testing.md §6.2；CI 仍验证 SwiftShader 回退。
 - [ ] `npm run build` 后本地 `npm run preview` 按 §7 抽查关键流程；无 console error。
 - [ ] CI 与 Deploy 工作流均为绿；`verify-online.mjs` 线上通过。
 - [ ] 线上验证 4 步：菜单加载 → 选人 3D 预览挂载 → 开局 10 英雄/18 塔 → `debugWin` 或真实对局结算；截图/控制台干净。
@@ -194,6 +201,7 @@ ONLINE_URL=http://127.0.0.1:4173/ node scripts/verify-online.mjs
 | 构建失败（TypeScript） | 类型错误或 tsconfig 严格检查 | 本地 `npm run typecheck` 定位；不要在生产构建里绕过类型检查 |
 | CI Lint 失败 | ESLint error（warning 不阻断） | 本地 `npm run lint`；按提示修复 |
 | CI E2E 失败 | SwiftShader 环境差异、用例超时、页面 console error | 下载 `playwright-report` artifact 与 trace；本地 `npx playwright test` 复跑；检查是否新增 error 日志或资源加载失败 |
+| GPU E2E 仍报 SwiftShader | 缺少启动参数、远程桌面/虚拟机无硬件加速、`PW_ANGLE` 后端不可用 | 确认使用 `npm run test:e2e:gpu`；`PW_ANGLE=d3d11 / gl / metal` 切换后端；`chrome://gpu` 查看 WebGL 硬件状态；无 GPU 机器仍用默认 SwiftShader 路径 |
 | 本地 `playwright test` 立刻失败 | 未构建 / 端口 4173 被占用 / 浏览器未安装 | `npm run build`；关闭占用 4173 的进程；`npx playwright install chromium` |
 | `npm run dev` 或 `preview` 启动失败 | `strictPort: true` 端口被占用 | 关闭占用 5173/4173 的进程（或使用 `--port` 覆盖，但 E2E 依赖 4173） |
 | 启动后显示“未能启动 3D 渲染器” | 浏览器不支持 WebGL 2 / 禁用硬件加速 / 远程桌面/虚拟机软件渲染 | 换 Chrome/Edge 并开启硬件加速；`chrome://gpu` 检查 WebGL；更新显卡驱动；`?quality=low` 仍失败则环境不支持 WebGL |

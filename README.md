@@ -6,6 +6,7 @@
 [![Deploy to GitHub Pages](https://github.com/tangkris1101-alt/wangzhe-arena/actions/workflows/deploy.yml/badge.svg)](https://github.com/tangkris1101-alt/wangzhe-arena/actions/workflows/deploy.yml)
 [![在线试玩](https://img.shields.io/badge/play-online-3b8cff.svg)](https://tangkris1101-alt.github.io/wangzhe-arena/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-e8c477.svg)](./LICENSE)
+[![GPU 实测](https://img.shields.io/badge/GPU-RTX%203070%20%C2%B7%20ANGLE%20D3D11-76b900.svg)](#性能与兼容性)
 
 一款可以在浏览器里直接开玩的 **5v5 单机 MOBA**：选一位英雄，和 4 位 AI 队友、5 位 AI 对手在 160×160 的原创峡谷里对线、刷野、控龙、推塔，20:00 进入突然死亡，直到一方水晶告破。**10 位英雄 × 4 个主动技能（共 40 个）、24 件装备、5 套铭文、三路兵线、18 座防御塔、8 个野怪营地 + 暴君/主宰**，全部由 TypeScript + Three.js + Web Audio 从零实现；不包含任何第三方美术、音频素材。
 
@@ -177,7 +178,7 @@ npm run ci            # check + Playwright（等价于 CI 门禁）
 | 模拟层 | **自研确定性 5v5 MOBA** | 纯 TypeScript，固定步长 1/30s、子步细分、种子 RNG；不依赖 DOM / Three.js；A* 寻路、技能处理器、事件队列、快照。 |
 | AI | 自研 Bot 框架 | 每英雄一个 Bot + 队伍协调器；只通过模拟层公开 API 操作；三档难度。 |
 | 音频 | **Web Audio API** | 31 种合成音效 + 4 套程序化情绪音乐；无音频文件。 |
-| 测试 | **Vitest 5** + **Playwright 1.66** | 单元测试（node 环境）+ 生产构建端到端（Chromium + SwiftShader）。 |
+| 测试 | **Vitest 5** + **Playwright 1.66** | 单元测试（node 环境）+ 生产构建端到端（默认 Chromium + SwiftShader；可选 ANGLE 硬件 GPU）。 |
 | CI / 部署 | **GitHub Actions** + **GitHub Pages** | lint → typecheck → unit → build → Playwright；`deploy.yml` 构建并发布 Pages。 |
 
 **核心设计**：模拟层是唯一事实来源，渲染层 / UI / AI / 音频全部通过 `MatchSimulation` 公开接口与 `SimEvent` 协作；表现层不修改游戏状态。数据（英雄 / 装备 / 铭文 / 地图 / 常量）集中在 `src/game/data/**`。
@@ -210,8 +211,9 @@ npm run ci            # check + Playwright（等价于 CI 门禁）
 | `npm run lint` | 通过：0 errors，40 warnings（未使用变量等非阻断告警；随代码清理递减）。 |
 | `npm run typecheck` | 通过。 |
 | `npm run test` | **93 / 93 通过**：`sim.test.ts` 67、`ai.test.ts` 12、`data.test.ts` 10、`lineup.test.ts` 4（约 31–35 秒）。 |
-| `npm run build` | 通过：105 模块；产物约 1.8 MB（`three` 619.96 kB / 154.09 kB gzip、`index` 999.74 kB / 295.03 kB gzip、CSS 186.90 kB / 34.27 kB gzip）。 |
+| `npm run build` | 通过：105 模块；产物约 1.8 MB（`three` 619.96 kB / 154.09 kB gzip、`index` 1,000.90 kB / 295.39 kB gzip、CSS 186.90 kB / 34.27 kB gzip）。 |
 | `npx playwright test` | **2 / 2 通过**（约 2–4 分钟，视机器负载；Chromium headless + SwiftShader，生产构建 preview）。 |
+| `npm run test:e2e:gpu` | **2 / 2 通过**（本机 RTX 3070 + ANGLE D3D11：25.1s + 11.0s；测试内断言 WebGL 确为硬件渲染）。 |
 | GitHub Actions CI | **全绿**：[GitHub Actions CI](https://github.com/tangkris1101-alt/wangzhe-arena/actions/workflows/ci.yml)。 |
 | 在线部署验证 | 通过：菜单 → 选人 3D 预览 → 对局（10 英雄 / 18 塔）→ 胜利结算，0 console error。 |
 
@@ -219,7 +221,9 @@ npm run ci            # check + Playwright（等价于 CI 门禁）
 
 E2E 覆盖：菜单 / 图鉴 / 玩法说明 / 设置开关、选人（妲己 + 实时阵容 + 3D 预览挂载）、开局 10 英雄/18 塔/10 野怪/2 水晶、商店购买、暂停/恢复、Tab 计分板、WASD 移动、右键移动、回城、技能释放、左键普攻造成伤害、投降 → 失败结算 → 返回大厅、`debugWin('blue')` → 胜利结算 → 再来一局 → 暂停返回大厅；并断言 **0 pageerror / 0 console.error**。测试细节与手工验收清单见 [测试文档](./docs/design/testing.md)。
 
-> ⚠️ E2E 使用 SwiftShader 软件渲染，资源占用较高；本地重跑时建议不要与截图 / 其他浏览器任务并发，CI 已配置 2 次重试与 300s 用例超时。
+**GPU 测试路径**：`npm run test:e2e:gpu` 使用 [`playwright.gpu.config.ts`](./playwright.gpu.config.ts)，以 ANGLE（Windows 为 D3D11）调用本机 GPU 跑同一套用例，并读取 `WEBGL_debug_renderer_info` 断言不是 SwiftShader/llvmpipe；日志会打印实际渲染器。GitHub 托管的 CI runner 没有 GPU，因此默认 `npx playwright test` 仍固定 SwiftShader 验证软件回退路径，CI 保持全绿。
+
+> ⚠️ 默认 E2E 使用 SwiftShader 软件渲染，资源占用较高；本地重跑时建议不要与截图 / 其他浏览器任务并发，CI 已配置 2 次重试与 300s 用例超时。有独立显卡时可用 `npm run test:e2e:gpu`（约 36 秒）。
 
 ---
 
@@ -249,7 +253,7 @@ E2E 覆盖：菜单 / 图鉴 / 玩法说明 / 设置开关、选人（妲己 + �
 ├─ .github/workflows/         # ci.yml（门禁）、deploy.yml（Pages）
 ├─ index.html                 # 入口（含启动屏）
 ├─ CONTRIBUTING.md / LICENSE / THIRD_PARTY_NOTICES.md
-├─ vite.config.ts / vitest.config.ts / playwright.config.ts / tsconfig.json / eslint.config.js
+├─ vite.config.ts / vitest.config.ts / playwright.config.ts / playwright.gpu.config.ts / tsconfig.json / eslint.config.js
 └─ package.json
 ```
 
@@ -282,8 +286,10 @@ E2E 覆盖：菜单 / 图鉴 / 玩法说明 / 设置开关、选人（妲己 + �
 - **目标平台**：桌面版现代浏览器（Chrome / Edge 优先，需 WebGL 2 与硬件加速）；Firefox 理论可用但未纳入 CI 自动化；移动端触控尚未实现（见 [路线图](./docs/design/roadmap.md)）。
 - **画质分级**：流畅（pixelRatio 0.65、粒子 32%、草 25%、无阴影/Bloom/点光、低画质装饰裁剪）、均衡（1.25、阴影+Bloom）、极致（2.0、阴影+Bloom）；自动检测 SwiftShader / llvmpipe 等软件渲染器并降为“流畅”，软件渲染低画质进一步以 0.4875× 渲染 3D（DOM HUD 仍为原生分辨率）。
 - **性能优化**：相机距离裁剪（>62 格隐藏实体视图）、低画质隐藏树冠高光/芦苇/野花/蘑菇/灌木/卵石/路缘石等实例化装饰、模拟追帧（最多 12 步/帧、累加器上限 0.75s）；每队小兵上限 45、弹道上限 160、区域效果上限 80；HUD 快照 12.5 次/秒；几何按（英雄, 队伍）缓存共享；对象统一 `dispose()`。
-- **性能基准**：`node scripts/benchmark.mjs`（1440×900、SwiftShader、low）实测：优化前 1.66 fps / 帧耗时 602ms / 模拟速度 0.44×；优化后 **2.9 fps / 345ms / 0.92×**（帧耗时 -43%，模拟速度翻倍）。该数字仅用于 A/B 与回归参考，不代表真实 GPU 帧率；无自动 FPS 门槛。
-- **渲染统计**：全场景含 10 英雄（每位 1.7–2.6 万三角）、6 类野怪、3 级塔 ×2、4 类小兵 ×2、2 水晶与地形/植被；实例化批量绘制（草/花/碎石/树等）。可用 `getAppState().fps`、`loop` 统计、DevTools 与 `scripts/benchmark.mjs` 观测。
+- **GPU 实测（RTX 3070 · ANGLE D3D11）**：Chromium headless、1440×900 下，极致 55.5 fps（18.0ms、模拟速度 0.99×）、1080p 极致 56.5 fps、1440×900@2× 像素比 56.4 fps；均衡 55.8 fps、流畅 57.5 fps。全部接近 60Hz 垂直同步，高画质未出现明显掉帧。运行 `npm run bench:gpu`；`--quality=low|medium|high` 可切换档位，`BENCH_DPR=2` 可测高 DPI。
+- **GPU E2E**：`npm run test:e2e:gpu` 在 RTX 3070 上 **2 / 2 通过**（25.1s + 11.0s），测试内断言 WebGL 为 NVIDIA D3D11 硬件渲染；CI 的托管 runner 无 GPU，仍以 SwiftShader 验证回退路径。
+- **软件渲染 A/B**：`node scripts/benchmark.mjs`（1440×900、SwiftShader、low）实测：优化前 1.66 fps / 帧耗时 602ms / 模拟速度 0.44×；优化后 **2.7–2.9 fps / 345–365ms / 0.92–0.94×**（帧耗时约 -40%～-43%，模拟速度约翻倍）。软件渲染仅用于回退验证与 A/B 参考，不代表真实 GPU 性能。
+- **渲染统计**：全场景含 10 英雄（每位 1.7–2.6 万三角）、6 类野怪、3 级塔 ×2、4 类小兵 ×2、2 水晶与地形/植被；实例化批量绘制（草/花/碎石/树等）。整帧多 pass 实测：极致约 1,246–1,258 draw calls / 147 万三角（含 2048 阴影与 Bloom），流畅约 661–666 calls / 51 万三角；可用 `getAppState().fps`、`loop`、DevTools 与 `scripts/benchmark.mjs` 观测。
 - **构建体积**：约 1.8 MB（gzip 后 JS 约 449 kB + CSS 约 34 kB）；无 sourcemap；`three` 单独分包。
 
 ---
@@ -299,7 +305,7 @@ E2E 覆盖：菜单 / 图鉴 / 玩法说明 / 设置开关、选人（妲己 + �
 | AI 近似 | 会分路、补刀、刷野、控龙、团战与推进，但偶有近似操作（如刺客走位不够绕地形、团战判断基于启发式）。 |
 | 简化系统 | 装备无合成树、铭文为 5 套预设、无 Ban/Pick / 排位 / 赛季 / 回放；英雄 4 主动为原创改编（官方多数为 3 主动）。 |
 | 名称与 IP | 英雄名、技能名、地图名沿用《王者荣耀》原型，仅作非官方同人学习用途；美术与代码为原创。 |
-| 浏览器覆盖 | 自动化仅覆盖 Chromium；Safari / Firefox 与低端集显未做系统性能认证。 |
+| 浏览器与 GPU 覆盖 | 自动化仅覆盖 Chromium；GPU 实测仅在 RTX 3070（ANGLE D3D11）完成，Safari / Firefox、集显与移动端未做系统性能认证。 |
 
 详细取舍与后续规划见 [路线图](./docs/design/roadmap.md) 与 [平衡文档](./docs/design/balance.md) 的“已知偏差”部分。
 

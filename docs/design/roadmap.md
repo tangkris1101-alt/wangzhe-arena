@@ -16,8 +16,9 @@ v1.0.0 已交付一个**从主菜单到结算完整可玩**的单机 5v5 网页 
 - 9 个 AI Bot 的分路对线/刷野/控龙/团战/推图/防守，以及玩家 4 蓝 + 5 红 5v5。
 - 原创程序化 3D 美术（英雄 17k–26k 三角/位、Boss 29k–30k、水晶 16k、3 级塔 8k–24k、4 类小兵 4k–6k、峡谷场景 40–66 万三角）、VFX、Bloom、程序化 WebAudio（31 种音效 + 4 套音乐）。
 - 完整中文 UI：主菜单、英雄图鉴、玩法说明、设置、英雄选择（3D 预览）、HUD、商店、计分板、暂停、结算。
-- 工程化：Vitest 93 项单测、Playwright 2 项 E2E、ESLint、TypeScript strict、Vite 构建、GitHub Actions CI 与 GitHub Pages 自动部署；线上已验证。
-- 性能：低画质/软件渲染自动回退、距离裁剪、低画质装饰裁剪、软件渲染 0.49× 分辨率、模拟追帧；SwiftShader 基准从 1.66 fps 提升到 2.9 fps（帧耗时 -43%，模拟速度 0.44×→0.92× 实时）。
+- 工程化：Vitest 93 项单测、Playwright 2 项 E2E（默认 SwiftShader 门禁 + 可选 GPU 模式）、ESLint、TypeScript strict、Vite 构建、GitHub Actions CI 与 GitHub Pages 自动部署；线上已验证。
+- 性能：低画质/软件渲染自动回退、距离裁剪、低画质装饰裁剪、软件渲染 0.49× 分辨率、模拟追帧；SwiftShader 基准从 1.66 fps 提升到 2.74–2.9 fps（帧耗时约 -40%～-43%，模拟速度 0.44×→0.92–0.94×）。
+- GPU 实测：RTX 3070（ANGLE D3D11）1440×900 极致 55.5 fps、1080p 极致 56.5 fps、2× DPR 56.4 fps；GPU E2E 2/2 通过（约 36s），测试断言硬件渲染器非 SwiftShader；CI 托管 runner 无 GPU，仍验证软件回退。
 
 ---
 
@@ -40,7 +41,7 @@ v1.0.0 已交付一个**从主菜单到结算完整可玩**的单机 5v5 网页 
 
 ### 2.3 工程与文档
 
-- 确定性模拟层与 93 项单测、2 项 E2E、CI/部署工作流、GitHub Pages 线上站点。
+- 确定性模拟层与 93 项单测、2 项 E2E、GPU E2E 配置、GPU/SwiftShader 基准、CI/部署工作流、GitHub Pages 线上站点。
 - 研究文档（玩法/地图/英雄/参考链接/开源许可）与设计文档（架构/玩法/美术/平衡/测试/部署/路线图）。
 - 免责声明、MIT LICENSE、THIRD_PARTY_NOTICES、CONTRIBUTING、UI/模拟层 README。
 
@@ -63,13 +64,13 @@ v1.0.0 已交付一个**从主菜单到结算完整可玩**的单机 5v5 网页 
 
 - 风格化原创卡通美术，不是写实 3A；极近特写下部分角色略显玩偶感；无 IK/口型/表情绑定。
 - 无环境贴图；金属质感依赖灯光 + rim；英雄每人 59–89 个网格，10 人同屏 draw call 偏高。
-- 低画质/软件渲染下帧率有限；没有自动 FPS 门槛、LOD 或 GPU benchmark 门禁。
+- 低画质/软件渲染下帧率有限；RTX 3070 上高/中/低画质约 55.5–57.5 fps（接近 60Hz 同步），但集显/AMD/Apple/移动端未实测；没有自动 FPS 门槛或 LOD。
 - 移动端触控、手柄、按键重绑定、色盲模式、减少动态效果等可访问性选项未实现。
 
 ### 3.3 测试与兼容
 
-- 自动化仅覆盖 Chromium headless + SwiftShader；Firefox/Safari、真实移动设备、独显/集显矩阵未系统认证。
-- 无覆盖率阈值、视觉回归、性能基准门禁；E2E 约 2–4 分钟，依赖低画质/软件回退。
+- CI 自动化仅覆盖 Chromium headless + SwiftShader；本地 GPU 模式已在 RTX 3070（ANGLE D3D11）通过；Firefox/Safari、真实移动设备、AMD/Intel 集显矩阵未系统认证。
+- 无覆盖率阈值、视觉回归、性能基准门禁；默认 E2E 约 2–4 分钟，依赖低画质/软件回退；GPU E2E 约 36 秒但不随 CI 运行。
 - 部分 AI 行为与技能机制为启发式/近似，详见 [balance.md](./balance.md#9-已知偏差与口径说明)。
 
 ---
@@ -116,14 +117,15 @@ v1.0.0 已交付一个**从主菜单到结算完整可玩**的单机 5v5 网页 
 3. 相机距离裁剪（>62 格隐藏实体及其血条/标签/护盾），保留玩家与近处单位。
 4. 模拟追帧（最多 12 步/帧，累加器 0.75s），低帧率下仍接近实时推进。
 5. 实例化植被/道具、几何缓存、粒子池、HUD 12.5Hz 节流、AI 反应间隔。
+6. GPU 验收与基准：`npm run test:e2e:gpu`（2/2，通过硬件渲染断言）与 `npm run bench:gpu`（RTX 3070 极致 1440×900 55.5 fps，1080p 56.5 fps，2× DPR 56.4 fps）。
 
 后续可做：
 
 - **英雄 LOD**：低画质/远距离合并或隐藏小饰件，降低 59–89 网格/英雄的 draw call。
 - **动态分辨率**：根据帧时间在 0.5–1.0× 间自适应；截图/展示时锁定高分辨率。
 - **选项**：帧率上限（30/60/无限制）、关闭 Bloom/关闭阴影/关闭粒子、视野远处隐藏小兵。
-- **基准门禁**：在 CI 中记录低画质 SwiftShader 的 `frameMs` 与模拟追帧速度，设定回归阈值（注意 CI 波动）。
-- **真实设备测试**：集显笔记本、Steam Deck / 掌机、Android/iOS 浏览器。
+- **基准门禁**：在 CI 中记录低画质 SwiftShader 的 `frameMs` 与模拟追帧速度，设定回归阈值（注意 CI 波动）；GPU 数字可接入自托管 GPU runner。
+- **真实设备测试**：AMD/Intel 集显笔记本、Apple Silicon、Steam Deck / 掌机、Android/iOS 浏览器。
 - **渲染管线**：评估 WebGPURenderer / 更少材质批次 / 合并静态网格。
 - **模拟层**：A* 缓存、空间哈希、事件批处理；当前 30Hz 单机已足够。
 
@@ -135,7 +137,7 @@ v1.0.0 已交付一个**从主菜单到结算完整可玩**的单机 5v5 网页 
 - Playwright：增加 3 个视角（1280×720 / 1440×900 / 1920×1080）截图冒烟；线上 URL 的定期巡检。
 - 视觉回归：对菜单/选人/对局/商店/结算做稳定的像素/结构快照（先关闭动画与随机粒子）。
 - 跨浏览器：Playwright Firefox/WebKit 项目（SwiftShader/WebGL 行为需实测）。
-- 性能：将 `scripts/benchmark.mjs` 纳入可选手动 job（不作为硬门禁，避免 CI 机器波动误报）。
+- 性能：将 `scripts/benchmark.mjs` 纳入可选手动 job（不作为硬门禁，避免 CI 机器波动误报）；GPU 模式可在自托管 GPU runner 上运行 `test:e2e:gpu` / `bench:gpu`，并保存基准报告。
 - AI：更多种子/阵容的统计回归，检查僵局率、平均时长、Boss 参与率与难度曲线。
 - 无障碍：axe 扫描、键盘-only 流程、对比度与焦点顺序测试。
 
@@ -151,6 +153,7 @@ v1.0.0 已交付一个**从主菜单到结算完整可玩**的单机 5v5 网页 
 6. 文档中的版本号、测试数、构建体积、性能记录与代码一致（当前均为 v1.0.0）。
 7. `LICENSE`、`THIRD_PARTY_NOTICES.md`、非官方声明与素材来源说明完整。
 8. 不提交 `dist/`、`artifacts/`、`test-results/`、`playwright-report/` 或任何版权不明素材。
+9. 有独立显卡时可选跑 `npm run test:e2e:gpu` 与 `npm run bench:gpu`，并更新 [testing.md](./testing.md) §6.2 的硬件与数据；CI 仍以 SwiftShader 默认路径为准。
 
 ---
 
