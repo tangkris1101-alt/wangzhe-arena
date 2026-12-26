@@ -1,0 +1,38 @@
+{
+  "name": "wangzhe-arena",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "王者峡谷·重燃 — 5v5 网页 MOBA 复刻（原创代码与美术，非官方项目）",
+  "license": "MIT",
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "scripts": {
+    "dev": "vite --host 127.0.0.1",
+    "build": "tsc --noEmit -p tsconfig.json && vite build",
+    "preview": "vite preview --host 127.0.0.1",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "lint": "eslint .",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:e2e": "npm run build && playwright test",
+    "check": "npm run lint && npm run typecheck && npm run test && npm run build",
+    "ci": "npm run check && playwright test"
+  },
+  "dependencies": {
+    "three": "^0.188.0"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@playwright/test": "^1.66.1",
+    "@types/node": "^26.6.12",
+    "@types/three": "^0.188.0",
+    "eslint": "^10.17.0",
+    "globals": "^17.15.1",
+    "typescript": "^7.1.2",
+    "typescript-eslint": "^8.77.0",
+    "vite": "^8.4.6",
+    "vitest": "^5.1.2"
+  }
+}

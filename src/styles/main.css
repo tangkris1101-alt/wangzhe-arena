@@ -1,0 +1,110 @@
+:root {
+  color-scheme: dark;
+  --ink: #070c13;
+  --ink-2: #0d1622;
+  --ink-3: #142334;
+  --gold: #e8c477;
+  --gold-bright: #ffe7a8;
+  --gold-deep: #a8752c;
+  --cyan: #6fe6ff;
+  --blue: #3b8cff;
+  --red: #ff5d5d;
+  --text: #eef3f8;
+  --muted: #93a4b8;
+  --line: rgba(232, 196, 119, 0.24);
+  --font-display: 'STKaiti', 'KaiTi', 'Noto Serif SC', 'Songti SC', 'SimSun', serif;
+  --font-body: 'Microsoft YaHei', 'PingFang SC', 'Noto Sans SC', 'Segoe UI', sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#app {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  background: var(--ink);
+  color: var(--text);
+  font-family: var(--font-body);
+  -webkit-font-smoothing: antialiased;
+}
+
+button {
+  font-family: inherit;
+}
+
+.boot-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  background:
+    radial-gradient(circle at 50% 42%, rgba(43, 107, 148, 0.35), transparent 46%),
+    radial-gradient(circle at 50% 110%, rgba(232, 196, 119, 0.12), transparent 55%),
+    #060b12;
+  transition: opacity 0.5s ease, visibility 0.5s ease;
+}
+
+.boot-screen.is-hidden {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.boot-emblem {
+  width: 86px;
+  height: 86px;
+  display: grid;
+  place-items: center;
+  font-family: var(--font-display);
+  font-size: 46px;
+  color: var(--gold-bright);
+  border: 1px solid rgba(232, 196, 119, 0.6);
+  transform: rotate(45deg);
+  background: linear-gradient(135deg, rgba(232, 196, 119, 0.16), rgba(10, 20, 32, 0.9));
+  box-shadow: 0 0 50px rgba(232, 196, 119, 0.22), inset 0 0 24px rgba(232, 196, 119, 0.12);
+}
+
+.boot-emblem::first-letter {
+  display: inline-block;
+  transform: rotate(-45deg);
+}
+
+.boot-title {
+  margin-top: 18px;
+  font-family: var(--font-display);
+  font-size: clamp(28px, 4vw, 46px);
+  letter-spacing: 0.16em;
+  color: var(--gold-bright);
+  text-shadow: 0 0 30px rgba(232, 196, 119, 0.35);
+}
+
+.boot-subtitle {
+  color: var(--muted);
+  font-size: 13px;
+  letter-spacing: 0.28em;
+}
+
+.boot-bar {
+  width: min(320px, 60vw);
+  height: 3px;
+  background: rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+}
+
+.boot-bar span {
+  display: block;
+  width: 12%;
+  height: 100%;
+  background: linear-gradient(90deg, var(--gold-deep), var(--gold-bright));
+  box-shadow: 0 0 14px var(--gold);
+  transition: width 0.4s ease;
+}
