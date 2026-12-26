@@ -1,0 +1,105 @@
+/* Host-owned 3D layers: menu backdrop, hero-select preview, game stage. */
+
+.host-showcase {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  overflow: hidden;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse at 50% 42%, rgba(35, 86, 128, 0.45), transparent 58%),
+    #070c13;
+}
+
+.host-showcase__canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.host-showcase--hidden {
+  display: none;
+}
+
+.host-preview-canvas {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.host-game-stage {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  display: none;
+  overflow: hidden;
+  background: #070c13;
+}
+
+.host-game-stage.is-active {
+  display: block;
+}
+
+.host-game-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  outline: none;
+  cursor: crosshair;
+}
+
+.host-fatal {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: radial-gradient(circle at 50% 40%, rgba(46, 112, 150, 0.35), #050a12 65%);
+}
+
+.host-fatal__panel {
+  width: min(620px, 92vw);
+  padding: 34px 38px;
+  border: 1px solid rgba(232, 196, 119, 0.42);
+  background: linear-gradient(160deg, rgba(16, 32, 54, 0.96), rgba(5, 11, 22, 0.98));
+  box-shadow: 0 30px 80px rgba(0, 0, 0, 0.55);
+  color: #eef3f8;
+  font-family: 'Microsoft YaHei', 'PingFang SC', sans-serif;
+}
+
+.host-fatal__panel h1 {
+  margin: 0 0 12px;
+  color: #ffe7a8;
+  font-family: 'STKaiti', 'KaiTi', 'Noto Serif SC', serif;
+  font-size: 30px;
+  letter-spacing: 0.08em;
+}
+
+.host-fatal__panel p {
+  margin: 0 0 16px;
+  color: #b9c7d8;
+  line-height: 1.8;
+}
+
+.host-fatal__panel code {
+  display: block;
+  margin-bottom: 20px;
+  padding: 10px 12px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(0, 0, 0, 0.35);
+  color: #ffb3a6;
+  font-size: 12px;
+  word-break: break-all;
+}
+
+.host-fatal__panel button {
+  padding: 10px 22px;
+  border: 1px solid rgba(232, 196, 119, 0.65);
+  background: linear-gradient(180deg, #e8c477, #b3823e);
+  color: #1a1207;
+  font-weight: 700;
+  cursor: pointer;
+}

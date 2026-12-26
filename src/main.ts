@@ -1,6 +1,811 @@
 import './styles/main.css';
+import './styles/host.css';
+import { createUI } from './ui';
+import type { GameUI, ScreenName, UiSoundName } from './ui';
+import { resolveInitialSettings } from './ui/storage';
+import { MatchSimulation } from './game/sim';
+import { createAIController, type AIControllerHandle } from './game/sim/ai';
+import type {
+  HeroId,
+  MatchConfig,
+  MatchSnapshot,
+  Role,
+  SimEvent,
+  Team,
+} from './game/sim/types';
+import { GameRenderer } from './game/render/renderer';
+import { ShowcaseRenderer } from './game/render/showcase';
+import { InputManager } from './game/input';
+import { AudioManager } from './game/audio';
+import { DEFAULT_SETTINGS, QUALITY_PRESETS, type GameSettings, type QualityLevel } from './game/data/constants';
+import { getHeroDef } from './game/data/heroes';
+import { formatTime } from './game/sim/math';
 
-const boot = document.getElementById('boot-screen');
-if (boot) {
-  boot.classList.add('is-ready');
+const FIXED_DT = 1 / 30;
+const MAX_CATCHUP_STEPS = 8;
+const HUD_INTERVAL = 0.08;
+const MATCH_END_DELAY = 2.4;
+
+interface DebugApi {
+  getSnapshot(): MatchSnapshot | null;
+  getSim(): MatchSimulation | null;
+  getRenderer(): GameRenderer | null;
+  getUI(): GameUI | null;
+  getAIController(): AIControllerHandle | null;
+  getAppState(): {
+    screen: ScreenName | null;
+    paused: boolean;
+    fps: number;
+    matchEnded: boolean;
+    loop?: { frames: number; pausedFrames: number; steps: number; dtSum: number; lastDt: number; accumulator: number };
+  };
+  startMatch(overrides?: Partial<MatchConfig>): void;
+  debugAdvance(seconds: number): void;
+  debugWin(team: Team): void;
+  finishMatch(): void;
+  returnToMenu(): void;
+  showScreen(screen: ScreenName): void;
 }
+
+declare global {
+  interface Window {
+    __HONOR_ARENA__?: DebugApi;
+  }
+}
+
+function uiSoundToSfx(name: UiSoundName): 'click' | 'hover' | 'error' {
+  if (name === 'hover') return 'hover';
+  if (name === 'error') return 'error';
+  return 'click';
+}
+
+function detectSoftwareRenderer(): boolean {
+  try {
+    const canvas = document.createElement('canvas');
+    const gl = (canvas.getContext('webgl2') ?? canvas.getContext('webgl')) as WebGLRenderingContext | null;
+    if (!gl) return true;
+    const ext = gl.getExtension('WEBGL_debug_renderer_info');
+    const name = String(ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER) ?? '');
+    return /swiftshader|llvmpipe|software|basic render/i.test(name);
+  } catch {
+    return false;
+  }
+}
+
+class HonorArenaApp {
+  private ui!: GameUI;
+  private input = new InputManager();
+  private audio = new AudioManager();
+  private settings: GameSettings = resolveInitialSettings();
+  private menuShowcase: ShowcaseRenderer | null = null;
+  private menuStage: HTMLElement | null = null;
+  private selectShowcase: ShowcaseRenderer | null = null;
+  private selectStage: HTMLElement | null = null;
+  private selectQuality: QualityLevel | null = null;
+  private gameStage: HTMLElement | null = null;
+  private gameCanvas: HTMLCanvasElement | null = null;
+  private gameRenderer: GameRenderer | null = null;
+  private sim: MatchSimulation | null = null;
+  private ai: AIControllerHandle | null = null;
+  private lastMatchConfig: MatchConfig | null = null;
+  private screen: ScreenName = 'menu';
+  private loopRunning = false;
+  private raf = 0;
+  private lastFrame = 0;
+  private accumulator = 0;
+  private hudTimer = 0;
+  private matchEnded = false;
+  private matchEndDelay = 0;
+  private postgameShown = false;
+  private inputEnabled = false;
+  private lastMoveActive = false;
+  private disposed = false;
+  private pendingScreen: ScreenName | null = null;
+  private loopStats = { frames: 0, pausedFrames: 0, steps: 0, dtSum: 0, lastDt: 0, accumulator: 0 };
+  private realFps = 0;
+  private realFpsFrames = 0;
+  private realFpsTime = 0;
+  private softwareRenderer = false;
+
+  constructor() {
+    try {
+      this.softwareRenderer = detectSoftwareRenderer();
+      const params = new URLSearchParams(window.location.search);
+      const requestedQuality = params.get('quality');
+      const requestedDifficulty = params.get('difficulty');
+      const overrides: Partial<GameSettings> = {};
+      if (requestedQuality === 'low' || requestedQuality === 'medium' || requestedQuality === 'high') overrides.quality = requestedQuality;
+      if (requestedDifficulty === 'easy' || requestedDifficulty === 'normal' || requestedDifficulty === 'hard') overrides.difficulty = requestedDifficulty;
+      this.settings = resolveInitialSettings(overrides);
+      if (!overrides.quality && this.softwareRenderer) {
+        this.settings = { ...this.settings, quality: 'low' };
+      }
+      this.audio.setVolumes(this.settings.masterVolume, this.settings.musicVolume, this.settings.sfxVolume);
+      this.audio.startMusic('menu');
+      this.setupUI();
+      this.setupMenuShowcase();
+      this.bindGlobalEvents();
+      this.screen = this.ui.getScreen();
+      this.handleScreenChange(this.screen);
+      this.exposeDebugApi();
+      this.hideBootScreen();
+    } catch (err) {
+      console.error('[app] initialization failed', err);
+      this.showFatalError(err);
+    }
+  }
+
+  private setupUI(): void {
+    this.ui = createUI({
+      container: '#app',
+      initialScreen: 'menu',
+      initialHeroId: 'houyi',
+      initialSettings: this.settings,
+      onStartMatch: (config) => this.startMatch(config),
+      onRestart: () => this.restart(),
+      onReturnMenu: () => this.returnToMenu(),
+      onSettingsChange: (settings) => this.applySettings(settings),
+      onSurrender: () => this.surrender(),
+      onPauseChange: (paused) => this.handlePauseChange(paused),
+      onBuyItem: (itemId) => this.buyItem(itemId),
+      onSellItem: (slot) => this.sellItem(slot),
+      onLevelUpSkill: (slot) => this.levelUpSkill(slot),
+      onRecall: () => this.toggleRecall(),
+      onHeroPreviewChange: (heroId) => this.handleHeroPreviewChange(heroId),
+      onScreenChange: (screen) => {
+        if (!this.ui) {
+          this.pendingScreen = screen;
+          return;
+        }
+        this.handleScreenChange(screen);
+      },
+      onUiSound: (name) => this.audio.play(uiSoundToSfx(name)),
+    });
+    if (this.pendingScreen) {
+      const pending = this.pendingScreen;
+      this.pendingScreen = null;
+      this.handleScreenChange(pending);
+    }
+  }
+
+  private setupMenuShowcase(): void {
+    const app = document.getElementById('app');
+    if (!app) return;
+    const stage = document.createElement('div');
+    stage.id = 'menu-showcase';
+    stage.className = 'host-showcase';
+    const canvas = document.createElement('canvas');
+    canvas.className = 'host-showcase__canvas';
+    canvas.setAttribute('aria-hidden', 'true');
+    stage.appendChild(canvas);
+    app.appendChild(stage);
+    this.menuStage = stage;
+    try {
+      this.menuShowcase = new ShowcaseRenderer(canvas, this.settings.quality);
+      this.menuShowcase.setMode('menu');
+      this.menuShowcase.setHero('houyi', 'blue');
+    } catch (err) {
+      console.error('[app] menu showcase failed', err);
+      stage.style.display = 'none';
+      return;
+    }
+  }
+
+  private ensureSelectShowcase(): void {
+    if (this.selectShowcase) return;
+    if (!this.ui) return;
+    const host = document.querySelector<HTMLElement>('#hero-preview-host');
+    if (!host) return;
+    try {
+      host.innerHTML = '';
+      const canvas = document.createElement('canvas');
+      canvas.className = 'host-preview-canvas';
+      canvas.setAttribute('aria-hidden', 'true');
+      host.appendChild(canvas);
+      const showcase = new ShowcaseRenderer(canvas, this.settings.quality);
+      showcase.setMode('select');
+      showcase.setHero(this.ui.getSelectedHeroId(), 'blue');
+      this.selectShowcase = showcase;
+      this.selectStage = host;
+      this.selectQuality = this.settings.quality;
+    } catch (err) {
+      console.error('[app] hero showcase failed', err);
+    }
+  }
+
+  private disposeSelectShowcase(): void {
+    this.selectShowcase?.dispose();
+    this.selectShowcase = null;
+    this.selectStage = null;
+    this.selectQuality = null;
+  }
+
+  private handleHeroPreviewChange(heroId: HeroId): void {
+    if (!this.selectShowcase) return;
+    this.selectShowcase.setHero(heroId, 'blue');
+  }
+
+  private startMenuShowcase(): void {
+    this.menuShowcase?.start();
+  }
+
+  private bindGlobalEvents(): void {
+    const unlock = (): void => {
+      this.audio.unlock();
+      if (this.ui) {
+        const settings = this.ui.getSettings();
+        this.audio.setVolumes(settings.masterVolume, settings.musicVolume, settings.sfxVolume);
+      }
+    };
+    window.addEventListener('pointerdown', unlock.bind(this));
+    window.addEventListener('keydown', unlock.bind(this));
+    this.input.onGesture = unlock.bind(this);
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden && this.ui && this.ui.getScreen() === 'game' && !this.ui.isPaused() && !this.matchEnded) {
+        this.ui.setPauseMenu(true);
+      }
+    });
+    window.addEventListener('beforeunload', () => this.cleanup());
+  }
+
+  private hideBootScreen(): void {
+    const boot = document.getElementById('boot-screen');
+    if (!boot) return;
+    const bar = document.getElementById('boot-progress');
+    if (bar) bar.style.width = '100%';
+    window.setTimeout(() => boot.classList.add('is-hidden'), 350);
+    window.setTimeout(() => boot.remove(), 1000);
+  }
+
+  private showFatalError(err: unknown): void {
+    const app = document.getElementById('app');
+    if (!app) return;
+    const message = err instanceof Error ? err.message : String(err);
+    const overlay = document.createElement('div');
+    overlay.className = 'host-fatal';
+    overlay.innerHTML = `
+      <div class="host-fatal__panel">
+        <h1>王者峡谷 · 重燃</h1>
+        <p>未能启动 3D 渲染器。请使用支持 WebGL 2 的现代桌面浏览器（Chrome / Edge / Firefox），并确认已开启硬件加速。</p>
+        <code>${message.replace(/[<>&]/g, '')}</code>
+        <button type="button" onclick="location.reload()">重新加载</button>
+      </div>
+    `;
+    app.appendChild(overlay);
+  }
+
+  private handleScreenChange(screen: ScreenName): void {
+    this.screen = screen;
+    if (this.menuStage) this.menuStage.style.display = screen === 'menu' ? 'block' : 'none';
+    if (screen === 'menu') {
+      this.menuShowcase?.start();
+      this.audio.startMusic('menu');
+    } else {
+      this.menuShowcase?.stop();
+    }
+    if (screen === 'heroSelect') {
+      this.ensureSelectShowcase();
+      this.selectShowcase?.start();
+      this.audio.startMusic('menu');
+      const host = this.selectStage;
+      if (host && this.selectShowcase) {
+        requestAnimationFrame(() => {
+          if (host && this.selectShowcase && host.clientWidth > 0) {
+            this.selectShowcase.resize(host.clientWidth, host.clientHeight);
+          }
+        });
+      }
+    } else {
+      this.selectShowcase?.stop();
+    }
+    if (screen === 'game') {
+      this.input.setEnabled(!this.ui.isPaused());
+      this.inputEnabled = !this.ui.isPaused();
+      this.audio.startMusic('battle');
+      this.startLoop();
+    } else if (screen === 'postgame') {
+      this.stopLoop();
+      this.input.detach();
+      this.inputEnabled = false;
+      if (this.gameStage) this.gameStage.classList.remove('is-active');
+    } else {
+      this.stopLoop();
+      this.input.detach();
+      this.inputEnabled = false;
+    }
+  }
+
+  private startMatch(config: MatchConfig): void {
+    try {
+      this.audio.unlock();
+      this.disposeGame();
+      const seed = config.seed ?? Math.floor(Math.random() * 1_000_000) + 1;
+      this.lastMatchConfig = { ...config, seed };
+      this.sim = new MatchSimulation(this.lastMatchConfig);
+      try {
+        this.ai = createAIController(this.sim, this.lastMatchConfig.difficulty, seed);
+      } catch (err) {
+        console.error('[app] AI controller failed to start', err);
+        this.ai = null;
+        this.ui.showToast('人机 AI 启动异常，对局仍可继续', 'danger');
+      }
+      this.ensureGameRenderer();
+      this.gameRenderer?.setMatch(this.sim);
+      this.gameRenderer?.setCameraShakeEnabled(this.settings.cameraShake);
+      if (this.gameCanvas) this.input.attach(this.gameCanvas);
+      this.input.setEnabled(true);
+      this.inputEnabled = true;
+      this.accumulator = 0;
+      this.hudTimer = 0;
+      this.lastMoveActive = false;
+      this.matchEnded = false;
+      this.matchEndDelay = 0;
+      this.postgameShown = false;
+      this.stopLoop();
+      this.ui.showScreen('game');
+      this.startLoop();
+      this.refreshHud();
+      this.audio.startMusic('battle');
+      window.setTimeout(() => {
+        if (this.ui.getScreen() === 'game') {
+          this.ui.showToast('WASD 移动 · 左键普攻 · Q/E/R/F 技能 · 右键移动/攻击 · B 回城', 'info');
+        }
+      }, 500);
+    } catch (err) {
+      console.error('[app] startMatch failed', err);
+      this.ui.showToast(`对局启动失败：${err instanceof Error ? err.message : '未知错误'}`, 'danger');
+    }
+  }
+
+  private restart(): void {
+    const config = this.lastMatchConfig ?? this.ui.getSelectedConfig();
+    this.startMatch({ ...config, seed: Math.floor(Math.random() * 1_000_000) + 1 });
+  }
+
+  private ensureGameRenderer(): void {
+    if (this.gameRenderer && this.gameCanvas && this.gameStage) return;
+    const app = document.getElementById('app');
+    if (!app) throw new Error('missing #app');
+    const stage = document.createElement('div');
+    stage.id = 'game-stage';
+    stage.className = 'host-game-stage is-active';
+    const canvas = document.createElement('canvas');
+    canvas.id = 'game-canvas';
+    canvas.className = 'host-game-canvas';
+    stage.appendChild(canvas);
+    app.appendChild(stage);
+    const renderer = new GameRenderer({
+      canvas,
+      quality: this.settings.quality,
+      cameraShake: this.settings.cameraShake,
+    });
+    this.gameStage = stage;
+    this.gameCanvas = canvas;
+    this.gameRenderer = renderer;
+  }
+
+  private disposeGame(): void {
+    this.stopLoop();
+    this.input.detach();
+    this.inputEnabled = false;
+    this.ai?.dispose?.();
+    this.ai = null;
+    this.sim = null;
+    this.gameRenderer?.dispose();
+    this.gameRenderer = null;
+    this.gameCanvas = null;
+    if (this.gameStage) {
+      this.gameStage.remove();
+      this.gameStage = null;
+    }
+    this.matchEnded = false;
+    this.matchEndDelay = 0;
+    this.postgameShown = false;
+  }
+
+  private returnToMenu(): void {
+    this.disposeGame();
+    this.ui.showScreen('menu');
+    this.audio.startMusic('menu');
+  }
+
+  private surrender(): void {
+    if (!this.sim || this.sim.state.phase !== 'playing') return;
+    this.sim.surrender('blue');
+    this.flushEvents();
+    this.refreshHud();
+    this.queueMatchEnd();
+  }
+
+  private buyItem(itemId: Parameters<MatchSimulation['buyItem']>[1]): void {
+    if (!this.sim) return;
+    const player = this.sim.getPlayer();
+    const ok = this.sim.buyItem(player.id, itemId);
+    if (!ok) this.audio.play('error');
+    this.flushEvents();
+    this.refreshHud();
+  }
+
+  private sellItem(slot: number): void {
+    if (!this.sim) return;
+    const player = this.sim.getPlayer();
+    const ok = this.sim.sellItem(player.id, slot);
+    if (!ok) this.audio.play('error');
+    this.flushEvents();
+    this.refreshHud();
+  }
+
+  private levelUpSkill(slot: number): void {
+    if (!this.sim) return;
+    const player = this.sim.getPlayer();
+    const ok = this.sim.levelUpSkill(player.id, slot);
+    if (!ok) this.audio.play('error');
+    this.flushEvents();
+    this.refreshHud();
+  }
+
+  private toggleRecall(): void {
+    if (!this.sim) return;
+    const player = this.sim.getPlayer();
+    if (!player.alive) return;
+    if (player.recall.active) this.sim.cancelRecall(player.id);
+    else this.sim.startRecall(player.id);
+    this.flushEvents();
+    this.refreshHud();
+  }
+
+  private handlePauseChange(paused: boolean): void {
+    if (!this.ui) return;
+    const shouldEnable = !paused && this.ui.getScreen() === 'game';
+    if (this.screen === 'game' && shouldEnable !== this.inputEnabled) {
+      this.input.setEnabled(shouldEnable);
+      this.inputEnabled = shouldEnable;
+      if (!shouldEnable) {
+        this.lastMoveActive = false;
+        this.gameRenderer?.setAimIndicator(null);
+        this.gameRenderer?.setHoveredEntity(null);
+      }
+    }
+    if (this.ui.getScreen() === 'game') {
+      const mult = paused ? 0.35 : 1;
+      this.audio.setVolumes(
+        this.settings.masterVolume,
+        this.settings.musicVolume * mult,
+        this.settings.sfxVolume,
+      );
+    }
+  }
+
+  private applySettings(settings: GameSettings): void {
+    const qualityChanged = settings.quality !== this.settings.quality;
+    this.settings = { ...settings };
+    this.audio.setVolumes(
+      settings.masterVolume,
+      settings.musicVolume * (this.ui?.isPaused() ? 0.35 : 1),
+      settings.sfxVolume,
+    );
+    if (this.gameRenderer) {
+      this.gameRenderer.setQuality(settings.quality);
+      this.gameRenderer.setCameraShakeEnabled(settings.cameraShake);
+    }
+    if (this.sim) {
+      const player = this.sim.getPlayer();
+      if (player) this.sim.setAutoLevel(player.id, settings.autoLevel);
+    }
+    if (qualityChanged) {
+      if (this.screen === 'menu') {
+        this.menuShowcase?.dispose();
+        this.menuShowcase = null;
+        this.menuStage?.remove();
+        this.menuStage = null;
+        this.setupMenuShowcase();
+        this.startMenuShowcase();
+      } else if (this.screen === 'heroSelect') {
+        this.disposeSelectShowcase();
+        this.ensureSelectShowcase();
+        this.selectShowcase?.start();
+      } else if (this.screen === 'game') {
+        this.ui.showToast('画质已切换，场景细节将在下一局完全生效', 'info');
+      }
+    }
+  }
+
+  private startLoop(): void {
+    if (this.loopRunning || this.disposed) return;
+    this.loopRunning = true;
+    this.lastFrame = performance.now();
+    this.raf = requestAnimationFrame(this.loop);
+  }
+
+  private stopLoop(): void {
+    this.loopRunning = false;
+    cancelAnimationFrame(this.raf);
+  }
+
+  private readonly loop = (now: number): void => {
+    if (!this.loopRunning || this.disposed) return;
+    this.raf = requestAnimationFrame(this.loop);
+    if (this.ui?.getScreen() !== 'game' || !this.sim || !this.gameRenderer) return;
+    const rawDt = Math.max(0.001, (now - this.lastFrame) / 1000);
+    const dt = Math.min(0.05, rawDt);
+    this.lastFrame = now;
+    this.realFpsFrames++;
+    this.realFpsTime += rawDt;
+    if (this.realFpsTime >= 0.5) {
+      this.realFps = this.realFpsFrames / this.realFpsTime;
+      this.realFpsFrames = 0;
+      this.realFpsTime = 0;
+    }
+    this.loopStats.frames++;
+    this.loopStats.dtSum += dt;
+    this.loopStats.lastDt = dt;
+    const paused = this.ui.isPaused();
+    if (paused) this.loopStats.pausedFrames++;
+    if (paused !== !this.inputEnabled) {
+      this.input.setEnabled(!paused);
+      this.inputEnabled = !paused;
+    }
+    if (!paused) {
+      this.processInput();
+      this.accumulator += Math.min(rawDt, 0.5);
+      let steps = 0;
+      while (this.accumulator >= FIXED_DT && steps < MAX_CATCHUP_STEPS && this.sim.state.phase === 'playing') {
+        this.sim.step(FIXED_DT);
+        this.ai?.update(FIXED_DT);
+        this.accumulator -= FIXED_DT;
+        steps++;
+      }
+      this.loopStats.steps += steps;
+      this.loopStats.accumulator = this.accumulator;
+      if (this.accumulator > FIXED_DT * 10) this.accumulator = 0;
+      this.flushEvents();
+      if (this.sim.state.phase === 'ended') this.queueMatchEnd();
+    } else {
+      this.flushEvents();
+    }
+    if (this.matchEnded && !this.postgameShown && !paused) {
+      this.matchEndDelay -= Math.min(rawDt, 0.25);
+      if (this.matchEndDelay <= 0) {
+        this.finishMatch();
+        return;
+      }
+    }
+    const mouse = this.input.getMouse();
+    this.gameRenderer.update(paused ? 0 : dt, this.sim, { x: mouse.ndcX, y: mouse.ndcY });
+    this.hudTimer -= rawDt;
+    if (this.hudTimer <= 0) {
+      this.refreshHud();
+      this.hudTimer = HUD_INTERVAL;
+    }
+  };
+
+  private processInput(): void {
+    const sim = this.sim;
+    const renderer = this.gameRenderer;
+    if (!sim || !renderer) return;
+    const player = sim.getPlayer();
+    if (!player) return;
+    const input = this.input;
+    const mouse = input.getMouse();
+    const aim = renderer.screenToWorld(mouse.x, mouse.y);
+
+    if (sim.state.phase !== 'playing') {
+      renderer.setAimIndicator(null);
+      renderer.setHoveredEntity(null);
+      return;
+    }
+
+    const hoverId = renderer.pickEnemyAt(mouse.x, mouse.y, sim, player.team as Team);
+    renderer.setAimIndicator(aim);
+    renderer.setHoveredEntity(hoverId);
+
+    const wheel = input.consumeWheel();
+    if (wheel) renderer.cameraController.zoomBy(wheel * 0.0007);
+    if (input.consumeKey('Space')) renderer.cameraController.snapTo(player.pos);
+
+    if (!player.alive) {
+      if (this.lastMoveActive) {
+        sim.setMoveDirection(player.id, null);
+        this.lastMoveActive = false;
+      }
+      return;
+    }
+
+    // Movement: WASD / arrows. Right-click paths are left intact when no key is held.
+    const move = input.getMoveVector();
+    if (move.x !== 0 || move.z !== 0) {
+      sim.setMoveDirection(player.id, move);
+      this.lastMoveActive = true;
+    } else if (this.lastMoveActive) {
+      sim.setMoveDirection(player.id, null);
+      this.lastMoveActive = false;
+    }
+
+    // Basic attack: left click on enemy or nearest enemy in range; hold to repeat.
+    if (input.consumeMousePressed(0)) {
+      sim.basicAttack(player.id, hoverId);
+    } else if (input.isMouseDown(0) && player.attackCooldown <= 0) {
+      sim.basicAttack(player.id, hoverId);
+    }
+
+    // Right click: attack enemy under cursor, otherwise move to ground point.
+    if (input.consumeMousePressed(2)) {
+      if (hoverId) sim.commandAttack(player.id, hoverId);
+      else sim.commandMove(player.id, aim);
+    }
+
+    // Recall (B).
+    if (input.consumeKey('KeyB')) {
+      if (player.recall.active) sim.cancelRecall(player.id);
+      else sim.startRecall(player.id);
+      this.refreshHud();
+    }
+
+    // Skills: Q/E/R/F or 1/2/3/4; Ctrl+key levels the skill manually.
+    const slot = input.consumeSkillSlot();
+    if (slot !== null) {
+      if (input.isCtrlDown()) {
+        if (!sim.levelUpSkill(player.id, slot)) this.audio.play('error');
+      } else {
+        const ok = sim.castSkill(player.id, slot, aim, hoverId);
+        if (!ok) this.audio.play('error');
+      }
+      this.flushEvents();
+      this.refreshHud();
+    }
+  }
+
+  private flushEvents(): void {
+    if (!this.sim) return;
+    const events = this.sim.drainEvents();
+    if (events.length === 0) return;
+    this.gameRenderer?.handleEvents(events);
+    this.ui?.handleEvents(events);
+    this.audio.handleEvents(events);
+    this.spawnFloatingNumbers(events);
+    for (const event of events) {
+      if (event.type === 'matchEnd') {
+        this.matchEnded = true;
+        if (this.matchEndDelay <= 0) this.matchEndDelay = MATCH_END_DELAY;
+      } else if (event.type === 'crystalDestroyed') {
+        this.matchEnded = true;
+        if (this.matchEndDelay <= 0) this.matchEndDelay = MATCH_END_DELAY;
+      }
+    }
+  }
+
+  private spawnFloatingNumbers(events: SimEvent[]): void {
+    const renderer = this.gameRenderer;
+    const sim = this.sim;
+    if (!renderer || !sim || !this.ui) return;
+    const playerId = sim.state.playerEntityId;
+    for (const event of events) {
+      if (event.type === 'damage') {
+        const target = sim.getEntity(event.targetId);
+        const y = target?.kind === 'hero' ? 2.3 : target?.kind === 'tower' || target?.kind === 'crystal' ? 3.2 : target?.kind === 'monster' ? 2.0 : 1.3;
+        const p = renderer.projectToScreen(event.pos, y);
+        if (!p.visible) continue;
+        const jitter = (Math.random() - 0.5) * 26;
+        if (event.absorbed > 0 && event.amount <= 0) {
+          this.ui.spawnDamageNumber(p.x + jitter, p.y - 10, `护盾 -${Math.round(event.absorbed)}`, 'absorb');
+        } else {
+          const kind = event.crit ? 'crit' : event.damageType;
+          const text = event.crit ? `暴击 -${Math.round(event.amount)}` : `-${Math.round(event.amount)}`;
+          this.ui.spawnDamageNumber(p.x + jitter, p.y - 10, text, kind);
+        }
+      } else if (event.type === 'heal') {
+        const p = renderer.projectToScreen(event.pos, 2.0);
+        if (p.visible) {
+          this.ui.spawnDamageNumber(p.x + (Math.random() - 0.5) * 24, p.y - 12, `+${Math.round(event.amount)}`, 'heal');
+        }
+      } else if (event.type === 'shield') {
+        const p = renderer.projectToScreen(event.pos, 2.0);
+        if (p.visible) {
+          this.ui.spawnDamageNumber(p.x + (Math.random() - 0.5) * 24, p.y - 14, `+${Math.round(event.amount)} 护盾`, 'shield');
+        }
+      } else if (event.type === 'gold' && event.heroId === playerId && event.amount >= 50) {
+        const recipient = sim.getEntity(event.heroId);
+        const p = renderer.projectToScreen(recipient?.pos ?? sim.getPlayer().pos, 2.6);
+        if (p.visible) this.ui.spawnDamageNumber(p.x + 16, p.y - 18, `+${Math.round(event.amount)} 金币`, 'gold');
+      }
+    }
+  }
+
+  private refreshHud(): void {
+    if (!this.sim || !this.ui) return;
+    const snapshot = this.sim.getSnapshot();
+    this.ui.updateHud(snapshot);
+    const bounds = this.gameRenderer?.getViewBounds();
+    this.ui.updateMinimap({
+      units: snapshot.minimap,
+      towers: snapshot.towers,
+      bosses: snapshot.bosses,
+      viewport: bounds
+        ? { x: bounds.minX, z: bounds.minZ, w: bounds.maxX - bounds.minX, h: bounds.maxZ - bounds.minZ }
+        : undefined,
+    });
+  }
+
+  private queueMatchEnd(): void {
+    if (!this.sim || this.sim.state.phase !== 'ended') return;
+    if (!this.matchEnded) this.matchEnded = true;
+    if (this.matchEndDelay <= 0) this.matchEndDelay = MATCH_END_DELAY;
+  }
+
+  private finishMatch(): void {
+    if (!this.sim || this.postgameShown) return;
+    this.postgameShown = true;
+    this.matchEnded = true;
+    const snapshot = this.sim.getSnapshot();
+    const winner = snapshot.winner;
+    const playerTeam: Team = 'blue';
+    const victory = winner === playerTeam;
+    this.audio.startMusic(victory ? 'victory' : 'defeat');
+    const elapsed = formatTime(snapshot.time);
+    this.ui.showPostgame(snapshot, playerTeam, {
+      title: victory ? '胜利' : '失败',
+      subtitle: victory
+        ? `敌方水晶已在 ${elapsed} 被摧毁 · 恭喜拿下本局`
+        : `我方水晶在 ${elapsed} 被摧毁 · 调整阵容再战一场`,
+    });
+  }
+
+  private exposeDebugApi(): void {
+    window.__HONOR_ARENA__ = {
+      getSnapshot: () => (this.sim ? this.sim.getSnapshot() : null),
+      getSim: () => this.sim,
+      getRenderer: () => this.gameRenderer,
+      getUI: () => this.ui,
+      getAIController: () => this.ai,
+      getAppState: () => ({
+        screen: this.screen,
+        paused: this.ui ? this.ui.isPaused() : false,
+        fps: this.realFps,
+        matchEnded: this.matchEnded,
+        loop: { ...this.loopStats },
+      }),
+      startMatch: (overrides = {}) => {
+        const base = this.ui.getSelectedConfig();
+        this.startMatch({ ...base, ...overrides });
+      },
+      debugAdvance: (seconds: number) => {
+        if (!this.sim) return;
+        this.sim.debugAdvance(seconds);
+        this.flushEvents();
+        this.refreshHud();
+        if (this.sim.state.phase === 'ended') this.queueMatchEnd();
+      },
+      debugWin: (team: Team) => {
+        if (!this.sim) return;
+        this.sim.debugWin(team);
+        this.flushEvents();
+        this.refreshHud();
+        if (this.sim.state.phase === 'ended') this.queueMatchEnd();
+      },
+      finishMatch: () => {
+        if (this.sim?.state.phase === 'ended') {
+          this.matchEndDelay = 0;
+          this.finishMatch();
+        }
+      },
+      returnToMenu: () => this.returnToMenu(),
+      showScreen: (screen: ScreenName) => this.ui?.showScreen(screen),
+    };
+  }
+
+  private cleanup(): void {
+    if (this.disposed) return;
+    this.disposed = true;
+    this.stopLoop();
+    this.input.detach();
+    this.audio.dispose();
+    this.gameRenderer?.dispose();
+    this.menuShowcase?.dispose();
+    this.selectShowcase?.dispose();
+    this.ui?.destroy();
+  }
+}
+
+window.addEventListener('DOMContentLoaded', () => {
+  void new HonorArenaApp();
+});

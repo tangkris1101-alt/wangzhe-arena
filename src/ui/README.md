@@ -1,0 +1,348 @@
+# 王者峡谷·重燃 — UI 层（`src/ui/**` + `src/styles/**`）
+
+纯 **TypeScript + DOM/CSS** 实现（不依赖 React / Vue / 任何外部字体与图片资源），覆盖：
+
+- **主菜单**：书法鎏金标题「王者峡谷 · 重燃」、英文副标、开始对局 / 英雄图鉴 / 玩法说明 / 设置、版本号与非官方声明；根节点透明叠层，可直接压在宿主全屏 3D 展示场景之上；金青粒子、祥云 / 海水纹 / 巨幅「燃」字水印。
+- **英雄选择**（`.screen-hero-select`）：10 位英雄卡片（徽记头像 / 名称 / 称号 / 定位 / 难度点）、3D 预览占位容器、属性条、被动 + Q/E/R/F 技能（悬停预览、点击固定）、推荐出装（6 件，悬停看详情）、推荐铭文、对局要诀轮换、分路 5 选、铭文 5 选、难度 3 选、`buildLineup` 实时阵容（我方 / 敌方 5v5，可「换一批」）、开始对局。
+- **对局 HUD**（`.screen-game`）：顶栏比分 / 时间 / 双方经济、史诗资源倒计时、兵线 & 防御塔信息、击杀 / 推塔 / 史诗事件播报流、中央公告横幅（首杀 / 推塔 / 暴君 / 主宰 / 胜利等，多公告排队）、左下角 Canvas 小地图、底部英雄面板（头像 / 等级 / 血蓝盾经验 / 增益 / KDA / 补刀 / QWER→**Q/E/R/F** 技能冷却与蓝耗与升级提示 / 普攻就绪环 / 6 格装备 / 金币 / 商店 / 回城）、低血量红边、阵亡遮罩与复活倒计时、回城进度条、伤害飘字容器、技能 / 装备 / 增益 / 经济 tooltip、操作提示。
+- **对局内浮层**：Tab 按住计分板、P 商店（24 件装备分类 / 价格 / 属性 / 被动 / 购买 / 出售，金币不足 / 已拥有 / 装备栏已满三态）、Esc 暂停菜单（继续 / 设置 / 投降二次确认 / 返回大厅二次确认）。
+- **结算界面**（`.screen-postgame`）：胜利 / 失败主题、MVP（公式公开，可被 `meta.mvpId` 覆盖）、双方 10 人数据表（KDA / 补刀 / 经济 / 输出 / 承伤 / 治疗 / 装备 + 数据条）、再来一局 / 返回大厅。
+- **全局弹窗**：设置（主音量 / 音乐 / 音效、画质 low/medium/high、镜头震动、自动升级、伤害数字、显示帧率、难度；localStorage 持久化）、英雄图鉴（10 位英雄完整技能 / 推荐出装 / 铭文 / 要点）、玩法说明（规则 + 键位 + 难度）。
+- **响应式**：1280×720 / 1440×900 / 1920×1080 桌面布局（≥1700px 自动放大字号与面板）。
+
+> 视觉：深墨蓝 `#050a12 → #13273f` + 鎏金 `#e8c477/#ffe7a8` + 青蓝 `#6fe6ff/#4f9bff` + 赤红 `#ff6262`；KaiTi 书法标题 + 玻璃拟态 + 统一「汉字徽记 + 渐变徽章」图标体系，无 emoji 堆砌。所有样式作用域限定在 `.dsh-ui-root` 下，不污染宿主页面。
+
+---
+
+## 1. 文件结构
+
+```
+src/ui/
+  index.ts            createUI(options): GameUI —— 控制器、屏幕切换、键盘路由、暂停状态、tooltip 路由
+  types.ts            公共类型：UIOptions / GameUI / UIHost / TooltipContent / MinimapData / DamageNumberKind ...
+  helpers.ts          DOM / 格式化 / 技能键位（remapSkillKeys 现为恒等函数，历史兼容）
+  storage.ts          settings 读写 / 校验 / 合并（localStorage）
+  art.ts              内联 SVG 图标、头像 / 装备 / 技能 / 铭文徽章、纹样、属性条
+  tooltip.ts          全局 hover / focus tooltip（fixed 定位 + 视口夹取）
+  tooltips.ts         装备 / 铭文 tooltip 内容构造
+  particles.ts        主菜单环境粒子 Canvas
+  menu.ts             主菜单
+  heroSelect.ts       英雄选择
+  hud.ts              HUD 主模块（顶栏、播报、公告、伤害数字、英雄面板、键盘）
+  minimap.ts          Canvas 小地图渲染器（静态底图离屏缓存 + 动态单位）
+  hudShop.ts          商店（P）
+  hudScoreboard.ts    计分板（Tab 按住）
+  hudPause.ts         暂停菜单（Esc）
+  modals.ts           设置 / 图鉴 / 玩法说明弹窗（ModalLayer）
+  postgame.ts         结算（含 computeMvp / computeHeroRating）
+  demo.html / demo.ts 独立预览与假数据宿主（仅开发用，不影响主程序）
+  screenshot.mjs      Playwright 截图脚本（开发用）
+  ui-check.mjs        Playwright 功能断言脚本（开发用）
+  screenshots/        自检截图产物
+  README.md           本文件
+src/styles/
+  main.css            已有启动屏样式（未改动）
+  ui.css              tokens / 玻璃面板 / 按钮 / 徽章 / tooltip / toast / 动效
+  menu.css            主菜单
+  hero-select.css     英雄选择
+  hud.css             对局 HUD
+  overlays.css        全局弹窗 + 计分板 / 商店 / 暂停菜单
+  postgame.css        结算界面
+  demo.css            仅 demo 预览页的合成背景
+  host.css            由主程序维护（非本 UI 层产生）
+```
+
+`index.ts` 直接 `import` 全部 `src/styles/ui|menu|hero-select|hud|overlays|postgame.css`，主程序只需 `import { createUI } from './ui'`（或 `'./ui/index'`）。
+
+---
+
+## 2. 快速集成
+
+```ts
+import { createUI } from './ui';
+import type { SimEvent } from './game/sim/types';
+
+const ui = createUI({
+  container: '#app',           // 默认 #app，其次 body；UI 根节点 #dsh-ui-root 追加到其中（fixed 全屏，z-index: 50，pointer-events: none）
+  onStartMatch(config) {
+    // config 已包含：playerHeroId / playerRole / playerArcana / difficulty / seed / autoLevel / allies / enemies
+    await startMatch(config);
+    ui.updateHud(sim.getSnapshot());
+    ui.showScreen('game');     // 主程序负责切到对局屏（未提供 onStartMatch 时 UI 自动切到 game）
+  },
+  onRestart() {                // 结算「再来一局」
+    await startMatch(ui.getSelectedConfig());
+    ui.updateHud(sim.getSnapshot());
+    ui.showScreen('game');
+  },
+  onReturnMenu() {             // 结算 / 暂停「返回大厅」
+    teardownMatch();
+    ui.showScreen('menu');
+  },
+  onSurrender() {              // 暂停「确认投降」（主程序决定直接判负 / 调用 sim.surrender）
+    sim.surrender('blue');
+    ui.showPostgame(sim.getSnapshot(), 'blue');
+  },
+  onPauseChange(paused) {      // 任何模态变化时回调：true=主循环应暂停模拟
+    pausedByUI = paused;
+  },
+  onBuyItem(itemId) {          // 商店点击购买（商店打开时模拟处于暂停，主程序需手动刷新 HUD）
+    sim.buyItem(sim.state.playerEntityId, itemId);
+    ui.updateHud(sim.getSnapshot());
+  },
+  onSellItem(slot) {
+    sim.sellItem(sim.state.playerEntityId, slot);
+    ui.updateHud(sim.getSnapshot());
+  },
+  onLevelUpSkill(slot) {
+    sim.levelUpSkill(sim.state.playerEntityId, slot);
+    ui.updateHud(sim.getSnapshot());
+  },
+  onRecall() {                 // 仅点击 HUD「回城」按钮时触发；按 B 键由主程序自己处理
+    sim.startRecall(sim.state.playerEntityId);
+    ui.updateHud(sim.getSnapshot());
+  },
+  onSettingsChange(settings) { applyAudioAndQuality(settings); },
+  onHeroPreviewChange(heroId) { showcase.mountOrSwitch(heroId); },
+  onScreenChange(screen) { showcase.setMode(screen); }, // 可选
+  onUiSound(name) { playUiClick(name); },               // 可选：'click' | 'confirm' | 'cancel' | 'open' | 'error' | 'hover'
+});
+```
+
+主循环（参考）：
+
+```ts
+function frame(dt: number) {
+  if (ui.getScreen() === 'game' && !ui.isPaused()) {
+    sim.step(dt);                             // isPaused() 已合并 商店 / 计分板 / 暂停 / 模态 四类状态
+  }
+  if (ui.getScreen() === 'game') {
+    const events = sim.drainEvents();
+    ui.handleEvents(events);                  // 播报 / 公告 / 技能失败提示 / 升级提示 / 道具 toast
+    ui.updateHud(sim.getSnapshot());          // 每帧可调用（内部全量 memo，无变化不写 DOM）
+    for (const ev of events) {
+      if (ev.type === 'damage') ui.spawnDamageNumber(...worldToScreen(ev.pos), formatDamage(ev), ev.crit ? 'crit' : ev.damageType);
+    }
+  }
+}
+```
+
+**关键约定**
+
+- UI 只负责界面，不移动、不施法、不代打。技能图标点击 = 有技能点时升级（`onLevelUpSkill`）；无技能点时只给出冷却 / 蓝量 / 提示反馈，不触发施法。
+- UI 只监听并使用 **P**（商店）、**Tab**（按住计分板）、**Esc**（关闭 / 暂停）三个按键；移动、瞄准、普攻、技能 Q/E/R/F、B 回城、空格回中、Ctrl+Q/E/R/F 升级均由主程序处理。**主程序不要重复处理 P / Tab / Esc**。
+- 商店 / 计分板 / 暂停 / 图鉴 / 设置等打开时模拟必须暂停；请以 `ui.isPaused()` 为唯一事实来源（或在 `onPauseChange` 里记录）。打开商店后主循环暂停，因此购买 / 出售 / 升级回调之后请**主动调用 `ui.updateHud(sim.getSnapshot())`**，否则 UI 不会看到状态变化。
+- `handleEvents` 在 `screen !== 'game'` 时会被忽略（避免残留 toast）；可随时安全传入 `[]`。
+- 根节点 `#dsh-ui-root` 为 `position: fixed; inset: 0; z-index: 50; pointer-events: none; overflow: hidden;`。若宿主 3D canvas 的 z-index ≥ 50，请调整 canvas 层级或自行覆写 `.dsh-ui-root { z-index: … }`（启动屏 `#boot-screen` 为 100，会盖在 UI 上直到隐藏）。
+
+---
+
+## 3. 接口清单
+
+### 3.1 `createUI(options?: UIOptions): GameUI`
+
+#### `UIOptions`（全部可选）
+
+| 字段 | 类型 | 说明 |
+| --- | --- | --- |
+| `container` | `HTMLElement \| string` | UI 根节点挂载处；默认 `#app` → `document.body` |
+| `initialScreen` | `'menu' \| 'heroSelect' \| 'game' \| 'postgame'` | 初始屏，默认 `'menu'` |
+| `initialSettings` | `Partial<GameSettings>` | 覆盖默认 / 本地已存设置（不立即写回本地） |
+| `version` | `string` | 页脚版本号，默认 `GAME_VERSION`（1.0.0） |
+| `initialHeroId` | `HeroId` | 英雄选择初始英雄，默认 `'houyi'`（后羿） |
+| `heroPreviewHost` | `HTMLElement \| null` | 外部 3D 英雄预览容器；传入后会被移入预览区，替换内置 `#hero-preview-host` |
+| `keyHints` | `Partial<KeyHints>` | 覆写界面按键文案（默认见下） |
+| `onStartMatch` | `(config: MatchConfig) => void` | 选人页「开始对局」；`config.allies/enemies` 即预览阵容（`seed` 一并给出） |
+| `onRestart` | `() => void` | 结算「再来一局」 |
+| `onReturnMenu` | `() => void` | 结算 / 暂停「返回大厅」（主程序请在其中调用 `ui.showScreen('menu')`；未提供时 UI 自动切换） |
+| `onSettingsChange` | `(settings: GameSettings) => void` | 任意设置变更（含选人页切难度）；已同步写入 localStorage |
+| `onSurrender` | `() => void` | 暂停「确认投降」 |
+| `onPauseChange` | `(paused: boolean) => void` | 暂停态变化（仅变化时触发一次） |
+| `onBuyItem` | `(itemId: ItemId) => void` | 商店购买（UI 已做余额 / 重复 / 满栏校验，非法点击只弹 toast 不回调） |
+| `onSellItem` | `(slot: number) => void` | 商店出售（0-5 槽位） |
+| `onLevelUpSkill` | `(slot: number) => void` | HUD 技能升级（0-3 槽位，Q/E/R/F） |
+| `onRecall` | `() => void` | 点击 HUD「回城」按钮；不提供时按钮自动隐藏（B 键仍由主程序处理） |
+| `onHeroPreviewChange` | `(heroId: HeroId) => void` | 进入选人页 / 切换英雄时触发；请据此在预览容器里切换 / 挂载 3D 模型 |
+| `onScreenChange` | `(screen) => void` | 屏幕切换后触发 |
+| `onModalChange` | `(modal: 'settings' \| 'codex' \| 'guide' \| null) => void` | 全局弹窗开 / 关 |
+| `onUiSound` | `(name: 'click' \| 'confirm' \| 'cancel' \| 'open' \| 'error' \| 'hover') => void` | 可选 UI 反馈音钩子 |
+
+默认 `keyHints`：`{ move: 'WASD', aim: '鼠标', attack: '左键', moveClick: '右键', skill: 'Q/E/R/F', recall: 'B', shop: 'P', scoreboard: 'Tab', pause: 'Esc', recenter: '空格', levelUp: 'Ctrl+Q/E/R/F' }`（`DEFAULT_KEY_HINTS` 可 import）。
+
+#### `GameUI` 实例成员
+
+| 成员 | 签名 | 说明 |
+| --- | --- | --- |
+| `root` | `HTMLElement` | UI 根节点 `#dsh-ui-root` |
+| `options` | `Readonly<UIOptions>` | 创建时的 options 引用 |
+| `showScreen` | `(screen: 'menu' \| 'heroSelect' \| 'game' \| 'postgame') => void` | 切屏；离开 `game` 会自动关闭商店 / 计分板 / 暂停并触发 `onPauseChange(false)`；再次进入 `game` 会重置播报 / 飘字 / 弹幕等瞬态。切到 `heroSelect` 会触发一次 `onHeroPreviewChange(当前英雄)` |
+| `getScreen` | `() => ScreenName` | 当前屏 |
+| `updateHud` | `(snapshot: MatchSnapshot) => void` | 推入最新快照；全量 memo，可每帧调用。同时刷新 HUD、小地图（`snapshot.minimap` + `towers` + `bosses`）以及已打开的商店 / 计分板 / 暂停摘要 |
+| `handleEvents` | `(events: SimEvent[]) => void` | 消费模拟事件（见 §3.3） |
+| `updateMinimap` | `(data: MinimapData) => void` | 仅更新小地图。`MinimapData = MinimapUnit[] \| MatchSnapshot \| { units; towers?; bosses?; viewport? }`；`viewport` 为 `{ x, z, w, h }`（世界坐标，绘制白色镜头框，可选） |
+| `spawnDamageNumber` | `(x, y, text, kind?) => void` | 在视口像素坐标 `(x, y)` 生成飘字；仅 `screen==='game'` 且设置 `showDamageNumbers!==false` 生效 |
+| `showPostgame` | `(snapshot, playerTeam?, meta?) => void` | 显示结算。`playerTeam` 缺省时从 `snapshot.heroes[].isPlayer / playerEntityId` 推断；`meta = { mvpId?, title?, subtitle? }` |
+| `getSelectedConfig` | `() => MatchConfig` | 当前选人配置（实时 lineup） |
+| `getSelectedHeroId` / `setSelectedHero` | `() => HeroId` / `(heroId) => void` | 读取 / 程序化切换当前英雄（同步刷新界面并触发 `onHeroPreviewChange`） |
+| `getSettings` | `() => GameSettings` | 当前设置副本 |
+| `updateSettings` | `(patch: Partial<GameSettings>) => void` | 合并更新（localStorage + `onSettingsChange`）；设置弹窗内部也走同一逻辑 |
+| `setHeroPreviewHost` | `(el: HTMLElement \| null) => void` | 动态替换 3D 预览容器；`null` 恢复内置 `#hero-preview-host`，并把外部容器归还到原父节点 |
+| `openModal` / `closeModal` | `(name: 'settings' \| 'codex' \| 'guide') => void` / `() => void` | 程序化开 / 关全局弹窗（对局中打开会计入暂停态） |
+| `openShop` / `setPauseMenu` | `(open?: boolean) => void` / `(open: boolean) => void` | 程序化开关商店 / 暂停菜单（同样计入暂停态） |
+| `isPaused` | `() => boolean` | `screen==='game' && (商店打开 \|\| 计分板按住 \|\| 暂停菜单打开 \|\| 全局弹窗打开)` |
+| `isModalOpen` | `() => boolean` | 任意全局弹窗或 HUD 浮层（商店 / 计分板 / 暂停）处于打开状态 |
+| `showToast` | `(text, tone?: 'info' \| 'gold' \| 'success' \| 'danger') => void` | 顶部居中提示条 |
+| `destroy` | `() => void` | 移除全部 DOM、事件监听、定时器、Canvas 循环与 ResizeObserver |
+
+### 3.2 3D 英雄预览占位
+
+- 选人页展示框：`.hs-showcase`（`#hs-showcase`）内有 `#hs-preview-slot`，其中默认放置：
+
+  ```html
+  <div class="hs-preview-host" id="hero-preview-host" data-preview-host="internal"></div>
+  ```
+
+- 宿主把 Three.js 的 `<canvas>`（或 renderer.domElement）挂到 `#hero-preview-host` 即可；该节点 `position:absolute; inset:0; width/height:100%`，位于 `z-index:2`，UI 的文字信息（角色名 / 台词 / 定位）在 `z-index:4` 覆盖其上，底部与顶部有渐变压暗保证可读性。未挂载时显示内置「全息徽记」占位（旋转法阵 + 英雄汉字）。
+- 进入选人页与每次切换英雄都会触发 `onHeroPreviewChange(heroId)`；也可在 `onScreenChange('heroSelect')` 里 `document.getElementById('hero-preview-host')` 自行挂载。
+- 外部容器：`createUI({ heroPreviewHost: el })` 或 `ui.setHeroPreviewHost(el)`；传 `null` 还原。
+
+### 3.3 `handleEvents` 消费的事件
+
+| 事件 | UI 行为 |
+| --- | --- |
+| `kill` | 右上播报流（击杀者 / 受害者 / 连杀或「第一滴血」标签）；`firstBlood && !有 firstBlood 类 announcement` 时补发「第一滴血」中央横幅 |
+| `towerDestroyed` | 播报「红方中路外塔 被摧毁」；无 `tower/objective/boss` 类 announcement 时补发中央横幅 |
+| `crystalDestroyed` | 播报 + 补发横幅（胜利 / 告急色调） |
+| `monsterKilled`（tyrant / overlord） | 播报 + 补发「暴君 / 主宰 已被击败」横幅；小蓝 / 红 Buff 击杀仅忽略（不刷屏） |
+| `announcement` | 直接进入中央横幅队列（`text` 主标题，`subtext` 副标题）；`kind` → kicker（FIRST BLOOD / VICTORY / DEFEAT / EPIC MONSTER / TOWER / WAVE / KILL / NOTICE）与配色：`firstBlood` 金、`boss/objective` 金、`victory` 金（`team` 非我方则转败北色）、`defeat` 绯红、`tower/kill/info` 按 `team` 敌我着色、`wave` 冷灰蓝 |
+| `surrender` | 播报「X 方发起投降」 |
+| `skillFail`（施法者为玩家） | 技能栏上方短提示：冷却中 / 法力不足 / 被控制 / 被沉默 / 层数不足 / 距离过远… |
+| `itemBought` / `itemSold`（玩家） | 顶部 toast「已购买…」「已出售… +N 金币」 |
+| `buff`（玩家） | 短提示「获得增益 · 名称」 |
+| `recallComplete` / `respawn`（玩家） | 短提示「已回到泉水」/「重返战场！」 |
+| `levelUp` | HUD 通过快照等级差自动检测并提示「升级！Lv.N · 获得技能点」+ 头像脉冲；事件仅作兜底 |
+| 其他事件（`damage`、`heal`、`basicAttack`、`skillCast` 等） | UI 忽略，由主程序 / 3D / 音频各自消费 |
+
+> 若同一批事件里已有对应类别的 `announcement`，UI 不会再为原始 `kill/tower/monsterKilled` 额外补发横幅，避免重复。
+
+### 3.4 小地图 `updateMinimap(data)`
+
+- 底图（离屏缓存）：160×160 世界坐标（`map.ts` 的 `MAP_BOUNDS`），x→右、z→下；蓝方基地左下、红方基地右上；三路（含虚线中心线）、河道、10 个野区营地点、暴君 / 主宰坑、门洞、防御塔基座。
+- 动态层（约 22fps，含玩家金环脉冲）：
+  - 英雄：阵营色圆点 + 汉字徽记；`isPlayer` 或 `id === playerEntityId` 带金色呼吸光环与「玩家」高亮；
+  - 小兵：阵营色小圆点；
+  - 防御塔：阵营色菱形（优先 `snapshot.towers` 存活态；否则按存活 `tower` 单位；再否则按静态 `TOWER_DEFS`）；
+  - 水晶：基地处大菱形 + 光晕；
+  - 野怪：小菱形；Boss（暴君 / 主宰）大菱形 + 呼吸光环；
+  - 可选镜头框 `viewport: { x, z, w, h }`（世界坐标）。
+- 可用输入：`snapshot.minimap`（`MinimapUnit[]`）、完整 `MatchSnapshot`（自动取 `minimap + towers + bosses`）、或 `{ units, towers?, bosses?, viewport? }`。`updateHud(snapshot)` 已自动调用；仅当主程序想用独立数据源时才需要单独调用 `updateMinimap`。
+
+### 3.5 `spawnDamageNumber(x, y, text, kind?)`
+
+- `x, y`：**视口像素坐标**（UI 根节点 fixed 全屏，与屏幕坐标一致），飘字以该点为锚向上飘散并带随机微偏移；同屏最多保留 90 个 DOM 节点，1.25s 后自动移除。
+- `kind`：`'physical'`（默认，含别名 normal/damage/ad）｜`'magic'`（ap）｜`'true'`｜`'crit'`（更大、金色、弹跳缩放）｜`'heal'`（绿）｜`'shield'`（含别名 absorb，青）｜`'gold'`｜`'xp'`（exp）｜`'info'`｜`'miss'`（dodge）。未知值回退 `physical`。
+- 受设置 `showDamageNumbers` 控制：为 `false` 时直接忽略；也只在 `game` 屏生效。
+
+### 3.6 暂停语义（重要）
+
+```
+isPaused() === (screen === 'game') && (商店打开 || 计分板按住 || 暂停菜单打开 || 全局弹窗打开)
+```
+
+| 操作（对局屏，无弹窗时） | 结果 |
+| --- | --- |
+| `P` | 开 / 关商店；暂停 ↔ 恢复；`onPauseChange` 同步 |
+| 按住 `Tab` | 显示计分板并暂停；松开 `Tab`（或窗口失焦）→ 关闭并恢复 |
+| `Esc` | 打开暂停菜单并暂停；再按 `Esc` 关闭并恢复；若暂停菜单内打开了设置弹窗，第一次 `Esc` 只关弹窗（仍暂停），第二次 `Esc` 才关暂停菜单 |
+| 暂停菜单内点「设置」 | 设置弹窗叠在暂停菜单之上，暂停态保持 true |
+| 暂停菜单内「投降认输」/「返回大厅」 | 先出现内联二次确认（取消 / 确认）；确认后先关闭暂停（触发 `onPauseChange(false)`）再调用 `onSurrender` / `onReturnMenu` |
+| 商店中按 `Esc` | 仅关闭商店并恢复（不会同时打开暂停菜单） |
+| 商店 / 暂停菜单 / 任意弹窗打开时按 `P` | 忽略（不会叠加） |
+| 商店 / 暂停菜单 / 弹窗打开时按 `Tab` | 不拦截，交给浏览器做焦点切换（可正常键盘操作弹窗） |
+| `heroSelect` 按 `Esc` | 返回主菜单（有全局弹窗时先关弹窗） |
+| `postgame` 按 `Esc` | `onReturnMenu()` |
+| 离开 `game` 屏 | 自动清理所有浮层并触发 `onPauseChange(false)`（若此前为暂停） |
+
+> 全局弹窗（设置 / 图鉴 / 玩法说明）在 `game` 屏通过 `ui.openModal(...)` 打开时也计入暂停态；在主菜单 / 选人 / 结算打开时不影响 `isPaused()`。
+
+---
+
+## 4. 设置（`GameSettings`）与持久化
+
+沿用 `src/game/data/constants.ts` 的 `DEFAULT_SETTINGS` / `STORAGE_KEYS.settings`（`wangzhe-arena:settings:v1`）：
+
+| 字段 | 默认 | UI 控件 |
+| --- | --- | --- |
+| `masterVolume` / `musicVolume` / `sfxVolume` | 0.8 / 0.45 / 0.8 | 设置 → 音频（0-100 滑块，实时生效并保存） |
+| `quality` | `'high'` | 设置 → 画面：流畅 low / 均衡 medium / 极致 high（同时影响主菜单粒子密度） |
+| `cameraShake` | `true` | 开关 |
+| `showDamageNumbers` | `true` | 开关；为 false 时 `spawnDamageNumber` 忽略（主程序也可读设置自行决定是否飘字） |
+| `showFps` | `false` | 开关（供主程序显示 FPS 用；UI 本身不绘制 FPS） |
+| `autoLevel` | `true` | 开关；作为 `MatchConfig.autoLevel` 传给 `onStartMatch`；关闭后由主程序用 Ctrl+Q/E/R/F 手动升级 |
+| `difficulty` | `'normal'` | 简单 / 普通 / 困难；与选人页难度选择双向同步，并写入 `MatchConfig.difficulty` |
+
+- 读取顺序：`DEFAULT_SETTINGS` ← `localStorage[STORAGE_KEYS.settings]` ← `options.initialSettings`。
+- 每次 UI 变更都会：合并校验（音量 clamp 0-1、枚举白名单、布尔类型）→ 写入 localStorage → 调用 `onSettingsChange(settings)`。
+- 「恢复默认」= 写入 `{ ...DEFAULT_SETTINGS }`。
+
+---
+
+## 5. 独立预览与自检（开发用）
+
+```bash
+npm run dev                                   # Vite dev server: http://127.0.0.1:5173
+# 打开预览页：
+http://127.0.0.1:5173/src/ui/demo.html
+```
+
+`demo.html` 用一套纯 CSS 合成背景 + 假对局宿主（`window.__uiDemo`）模拟主程序：金币被动增长、冷却 / 复活 / 回城倒计时推进、暂停即停表、商店 / 升级 / 投降 / 重开均可用。
+
+URL 参数：
+
+| 参数 | 取值 | 说明 |
+| --- | --- | --- |
+| `screen` | `menu` / `heroSelect` / `game` / `postgame` | 直达屏幕 |
+| `panel` | `codex` / `guide` / `settings` / `shop` / `tab` / `pause` | 自动打开对应弹窗 / 浮层（`tab` 保持按住状态，`pause+settings` 同时打开） |
+| `hero` | 任意 `HeroId`（如 `daji`） | 初始选中英雄 |
+| `scenario` | `combat` / `levelup` / `dead` / `lowhp` / `recall` | 对局假数据场景 |
+| `result` | `win` / `lose` | 结算胜负 |
+| `freeze` | `1` | 冻结假对局的实时推进（截图用） |
+
+控制台调试：`__uiDemo.ui`（GameUI）、`__uiDemo.showDamage()`、`__uiDemo.feed()`、`__uiDemo.kill(true)`、`__uiDemo.event('boss')`、`__uiDemo.levelUpNow()`、`__uiDemo.go('game', { scenario: 'dead' })`。
+
+自检脚本（需先启动 5173 dev server；若本机 Playwright 版本与已装 Chromium 不匹配，脚本会自动寻找 `%LOCALAPPDATA%/ms-playwright/chromium-*/chrome-win64/chrome.exe`，也可用 `UI_CHROME_PATH` 指定）：
+
+```bash
+node src/ui/screenshot.mjs                 # 全量截图 → src/ui/screenshots/*.png
+node src/ui/screenshot.mjs 20-game shop    # 只截名字包含关键字的镜头
+node src/ui/ui-check.mjs                   # 功能断言（约 130+ 项：导航/选人/商店/暂停语义/设置持久化/结算/三档分辨率）
+```
+
+> 备注：无 GPU 的无头环境下 CSS transition / animation 不会自动推进（`getComputedStyle` 仍停在起始帧），因此 `ui-check.mjs` 对 tooltip / 横幅断言检查的是 class 与 `textContent`；截图脚本用 `animations: 'disabled'` 或负 `animation-delay` 让首帧就落在美观状态。真实浏览器中动效正常播放。
+
+---
+
+## 6. 设计规范摘要（方便主程序 3D 场景协调）
+
+- **色板**：底色 `#050a12 / #08111f / #0c1a2e / #13273f`；金 `#e8c477 / #ffe7a8 / #a8752c`；青蓝 `#6fe6ff / #4f9bff`；赤红 `#ff6262 / #ffb3a6`；紫 `#b18cff`；翠 `#7bd88f`；文字 `#eef3f8 / #a7b7cb`。
+- **字体**：标题 KaiTi / STKaiti / Noto Serif SC 回退；正文 Microsoft YaHei / PingFang SC；数字 Bahnschrift / DIN Alternate / Segoe UI。
+- **材质**：玻璃面板 `backdrop-filter: blur(14px)`（大浮层已关闭嵌套 blur 以降低 GPU 开销）；发丝金线、四角回纹、菱形 / 云雷纹 / 海水纹 SVG 纹样；徽记体系 = 渐变圆 / 方 / 菱形底 + 书法汉字，无位图资源。
+- **层级**（UI 根内）：低血量红边 `z4` → 飘字 `z6` → HUD 主体 `z18-24` → 中央公告 `z32` → 计分板 `z44` → 商店 `z52` → 暂停 `z60` → 全局弹窗 `z160` → toast `z250` → tooltip `z300`。
+- **动效**：入场错峰 Rise / 面板缩放、公告标题逐帧收拢、击杀流滑入、冷却环形遮罩（`--cd` conic-gradient）、升级脉冲、低血呼吸、回城进度、主菜单粒子 + 标题流光 + 扫光；全部在 `prefers-reduced-motion: reduce` 下退化。
+- **响应式**：<1366px 压缩 HUD 字号 / 隐藏次要列（补刀等）；<800px 高度压缩弹窗与镜头间距；≥1700px（1080p）整体放大字号 / 面板尺寸，商店改 4 列，选人页全列放大。
+
+---
+
+## 7. 已知限制与注意事项
+
+1. **主程序需负责模拟暂停**：UI 只维护 `isPaused()` 并回调 `onPauseChange`；主循环请以它（或回调缓存的布尔值）为准，暂停时不要 `sim.step()`。
+2. **商店 / 升级回调后刷新**：暂停期间模拟不步进，`onBuyItem / onSellItem / onLevelUpSkill` 之后请手动 `ui.updateHud(sim.getSnapshot())`（示例见上）。非法购买（金币不足 / 已拥有 / 满 6 件）UI 本地拦截，不触发回调。
+3. **「已拥有」判定**：UI 按模拟层“同一装备不可重复购买”的常规规则做本地拦截（`hero.items.includes(itemId)` → 提示「已拥有」）。若模拟层允许重复购买同名装备，请告知，我会去掉该拦截。
+4. **英雄技能键位文案**：`heroes.ts` 的技能 / 描述 / 提示已统一为 Q/E/R/F（槽 0-3），UI 直接展示；`remapSkillKeys()` 现为恒等函数（历史兼容），不会再做二次映射。`SKILL_KEYS = ['Q','E','R','F']` 与 `heroes.ts` 中 `key` 字段一致。
+5. **结算金币列**：`MatchSnapshot.heroes[]` 只有当前持有金币（`gold`），结算表「经济」列展示的即该值；若后续快照增加 `totalGold`，在 `postgame.ts` 里改一列即可。
+6. **MVP 公式**（`computeHeroRating`）：`击杀×3 + 助攻×1.5 − 阵亡×1.2 + 补刀×0.04 + 输出/1200 + 承伤/2200 + 治疗/1600 + 等级×0.4`，在**获胜方**中取最高（无 winner 时全员参与）；并列时比击杀 → 输出。`showPostgame(snapshot, team, { mvpId })` 可强制指定。
+7. **主菜单背景**：主菜单自身只提供左侧暗角 + 底部渐隐 + 粒子 / 纹样，不含不透明底色；请把 3D 展示场景放在其下方（z-index < 50）。选人 / 结算页面为半透明深色底（约 86-96% 不透明），3D 场景仍会在缝隙中透出。
+8. **键盘焦点**：对局中按住 Tab 由 UI `preventDefault`（不移动焦点）；商店 / 暂停 / 弹窗打开时允许 Tab 做键盘焦点导航。按钮均带 `aria-label` / `:focus-visible` 样式。
+9. **浏览器要求**：现代 Chromium / Edge / Firefox / Safari（使用 `color-mix()`、`:has()`、容器查询单位 `cqw/cqh`、`translate` 独立属性、`backdrop-filter`）。目标桌面端 ≥1280×720；未针对手机竖屏适配。
+10. **未包含**：聊天 / 信号轮盘、观战、回放、账号系统、键位自定义面板（键位文案可通过 `options.keyHints` 覆写）、FPS 绘制（`showFps` 仅保存并由主程序读取）。
+11. **已知演示数据偏差**：`demo.ts` 为纯前端假数据，仅用于预览与测试，数值不代表真实模拟平衡；`hero-preview-host` 在 demo 中为空（展示内置全息占位）。
