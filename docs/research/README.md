@@ -139,9 +139,9 @@
 - **最终控制方案**：`WASD/方向键` 移动；鼠标左键普攻（按住连击）；鼠标右键移动/攻击；技能槽 0-3 为 **Q/E/R/F**（不是 QWER）；B 回城；P 商店；Tab 计分板；Esc 暂停/关闭；空格镜头回中；关闭自动升级后 `Ctrl+Q/E/R/F` 手动升级；`1/2/3/4` 为 Q/E/R/F 的输入别名。
 - **键位映射**：旧版文档/旧截图中的 Q/W/E/R 按 **Q→Q、W→E、E→R、R→F** 映射；槽位 0=Q、1=E、2=R、3=F。`heroes.ts` 的 `key` 与 `tips` 已改为 Q/E/R/F；`input.ts` 的 `SKILL_KEYS = ['KeyQ','KeyE','KeyR','KeyF']` 与 `SKILL_ALIASES` 已核对。
 - **文档同步**：`gameplay.md` 新增 11.3 操作方案表并更新 3 处 Q/W/E/R 表述；`heroes.md` 全文技能键位/连招/对照表按映射更新，并新增键位映射说明；`open-source.md` 补记许可文件计划；本 README 更新关键数字与核验记录。
-- **截图**：`docs/research/` 内无截图；UI 截图位于 `src/ui/screenshots/`（不在本目录写范围）。抽查 `04-codex.png`、`06-guide.png`、`10-heroselect-1440.png`、`20-game-1440.png`、`35-pause.png`，均已显示 Q/E/R/F 新键位；其余截图未逐张目检，如需全量重拍请由 UI 负责人执行。另：`artifacts/smoke-03-daji.png` 的技能徽标为新键位，但提示文案受下述 `remapSkillKeys` 二次映射影响（显示为“R 命中后接 F、F”）。
-- **代码同步备注（待代码负责人确认）**：`src/ui/helpers.ts` 的 `remapSkillKeys()` 仍按旧 Q/W/E/R → Q/E/R/F 映射，并仍被 `heroSelect.ts`/`hud.ts`/`modals.ts` 用于英雄描述与提示；`heroes.ts` 已改用 Q/E/R/F，直接渲染时会发生二次映射（E→R、R→F）。**实证**：`artifacts/smoke-03-daji.png`（2026-12-27 00:47）中妲己提示显示为“R 命中后接 F、F”，正确应为“E 命中后接 R、F”；技能徽标本身正确（Q/E/R/F）。建议移除该兼容映射，或仅在确实存在旧数据时启用；修复后需重跑 `dist/` 与 `artifacts/` 生成物。本次仅同步 `docs/research/**`，未修改代码。
-- **遗留文案（低优先级）**：`src/ui/art.ts` 注释仍写“data files label skills Q/W/E/R”；`tests/unit/sim.test.ts` 测试名仍有“Q/W/E/Basic attacks”字样；均不影响功能，建议一并清理。
+- **截图**：最终交付截图位于 [docs/screenshots/](../screenshots/)（`menu.png`、`hero-select.png`、`gameplay.png`、`shop.png`、`postgame.png`、`codex.png`、`pause.png`、`game-start.png`），均由 lead 使用最终构建在 1440×900 下重拍；英雄选择/图鉴/对局 HUD 已显示 Q/E/R/F 新键位。
+- **二次映射 bug 已修复（2026-12-27）**：`src/ui/helpers.ts` 的 `remapSkillKeys()` 已改为恒等函数，`heroSelect.ts`/`hud.ts`/`modals.ts` 不再二次映射；新截图确认妲己提示恢复为“E 命中后接 R、F”。`src/ui/art.ts` 旧注释与相关测试名已清理，`dist/` 已重建。
+- **许可与 CI 已落地**：根目录 `LICENSE`（MIT）、`THIRD_PARTY_NOTICES.md`、`CONTRIBUTING.md` 已添加；GitHub Actions `CI` 全绿（lint / typecheck / 93 项单测 / build / 2 项 Playwright E2E），`Deploy to GitHub Pages` 成功，在线地址 <https://tangkris1101-alt.github.io/wangzhe-arena/> 已通过 `scripts/verify-online.mjs` 验证。
 
 ---
 
@@ -174,6 +174,7 @@
 |---|---|---|
 | v1.0 | 2026-12-26 | 初版：gameplay/map/heroes/references/open-source/README；对齐 `src/game/data/**` 基线；核验官方/社区/开源链接 |
 | v1.1 | 2026-12-27 | 同步最终键位 Q/E/R/F（原 Q/W/E/R 按 Q→Q、W→E、E→R、R→F 映射）；新增操作方案（WASD/方向键、左键、右键、B 回城、P 商店等）；补记根目录将新增 LICENSE（MIT）与 THIRD_PARTY_NOTICES.md、运行时仅 three.js、美术/音频原创程序化；记录 `remapSkillKeys` 二次映射风险 |
+| v1.2 | 2026-12-27 | 回写最终落地状态：`remapSkillKeys` 改为恒等、旧注释清理、最终截图迁至 `docs/screenshots/`、LICENSE/THIRD_PARTY_NOTICES/CONTRIBUTING 已落地、CI 全绿、GitHub Pages 上线并验证；测试 93 项全过 |
 
 ---
 

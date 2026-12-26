@@ -12,7 +12,7 @@ import { expect, test, type Page } from '@playwright/test';
  */
 
 test.describe.configure({ mode: 'serial' });
-test.setTimeout(240_000);
+test.setTimeout(300_000);
 
 async function waitForGameReady(page: Page): Promise<void> {
   await page.waitForSelector('.screen-game.is-active', { timeout: 30_000 });

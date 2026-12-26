@@ -202,8 +202,11 @@ export function createTowerModel(team: Team, tier: 1 | 2 | 3): AnimatedModel {
       case 'attack':
       case 'cast':
         if (!deadActive) {
-          const dur = next === 'cast' ? P.attackDur * 1.12 : P.attackDur;
-          startAttack(dur);
+          // playAction() 可能刚以自定义 duration 触发了攻击；若已在攻击中则不重启，保留该时长。
+          if (!attackPlaying) {
+            const dur = next === 'cast' ? P.attackDur * 1.12 : P.attackDur;
+            startAttack(dur);
+          }
           if (state.actionTime !== undefined) attackT = clamp(state.actionTime, 0, attackDur);
         }
         break;

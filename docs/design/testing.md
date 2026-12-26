@@ -1,0 +1,302 @@
+# 测试与验收 · Testing & QA
+
+> **文档版本**：v1.0（2026-12-27）· 适用代码：`src/`、`tests/`、`.github/workflows/`  
+> 相关：[架构](./architecture.md) · [玩法](./game-design.md) · [平衡](./balance.md) · [部署](./deployment.md) · [路线图](./roadmap.md)
+
+---
+
+## 1. 测试策略
+
+```text
+                 ┌──────────────────────────────────────────────┐
+  手工/线上验收  │ scripts/verify-online.mjs · 8 张截图 · 人工清单 │  发布前 / 改动后
+                 ├──────────────────────────────────────────────┤
+  E2E（2 用例）  │ Playwright：生产构建 + Chromium + SwiftShader  │  CI 每次 push/PR
+                 ├──────────────────────────────────────────────┤
+  单元测试（93） │ Vitest（node）：sim 67 · AI 12 · data 10 · lineup 4 │  CI + 本地
+                 ├──────────────────────────────────────────────┤
+  静态门禁       │ ESLint（0 error）· tsc --noEmit · vite build   │  CI + 本地
+                 └──────────────────────────────────────────────┘
+```
+
+- **模拟层**是质量核心：规则、数值、确定性、AI 都可在 Node 中直接测试，不依赖浏览器与 GPU。
+- **表现层**通过 E2E 与截图/人工验收覆盖；E2E 用调试 API 断言真实模拟状态，而不是只检查 DOM 文案。
+- **不夸大**：未建立自动覆盖率门禁、视觉回归对比或跨浏览器矩阵；这些在 §9 中列为已知测试债。
+
+### 1.1 当前质量基线（2026-12-27 核验）
+
+| 检查 | 命令 | 结果 | 证据 |
+|---|---|---|---|
+| Lint | `npm run lint` | ✅ 通过：**0 errors / 40 warnings**（未使用变量、`prefer-const` 等非阻断告警；随清理递减） | 本地运行；CI Lint 步骤通过 |
+| 类型检查 | `npm run typecheck` | ✅ 通过（`tsc --noEmit`，strict） | 本地 + CI |
+| 单元测试 | `npm run test` | ✅ **93 / 93**（4 文件；约 31–35s） | 本地 2026-12-27 01:47 复跑；CI Unit 步骤通过 |
+| 构建 | `npm run build` | ✅ 105 模块；约 1.77 MB；369ms | 本地 + CI |
+| E2E | `npx playwright test` | ✅ **2 / 2 通过**（约 2–4 分钟，视 CPU 负载；Chromium headless） | CI E2E 步骤；lead 本地 2026-12-27 复跑 |
+| CI | GitHub Actions | ✅ 全绿 | [GitHub Actions CI](https://github.com/tangkris1101-alt/wangzhe-arena/actions/workflows/ci.yml) |
+| 线上验证 | `node scripts/verify-online.mjs` | ✅ 通过：菜单 → 选人 3D 预览 → 对局（10 英雄 / 18 塔）→ 胜利结算，0 console error | [在线地址](https://tangkris1101-alt.github.io/wangzhe-arena/) |
+
+> **E2E 运行提示**：E2E 使用 SwiftShader 软件渲染，CPU 占用高。文档核对期间，在一次与截图/其他浏览器任务并发的本地重跑中，首个用例超时；独占运行（lead 复跑）与 CI 均为 2/2 通过。建议本地重跑 E2E 时不要并行执行截图脚本；CI 已设置 `retries: 2` 与 300s 用例超时，请以完整 CI 结果为准。
+
+---
+
+## 2. 单元测试（Vitest）
+
+配置：[`vitest.config.ts`](../../vitest.config.ts) — `include: ['tests/unit/**/*.test.ts']`、`environment: 'node'`、`testTimeout: 20000`。
+
+| 文件 | 用例数 | 覆盖内容 |
+|---|---:|---|
+| [`tests/unit/sim.test.ts`](../../tests/unit/sim.test.ts) | **67** | 初始状态/快照、寻路与移动、战斗基础、40 个技能、英雄被动与专属机制、兵线、塔、野区与 Boss、装备被动、击杀/助攻/复活、回城/泉水、对局流程与调试辅助、确定性、软分离 |
+| [`tests/unit/ai.test.ts`](../../tests/unit/ai.test.ts) | **12** | 难度参数、分路与技能顺序、控制器装配、240s AI-vs-AI 实战、难度差异、玩家挂机时 Bot 行为、确定性与自动升级 |
+| [`tests/unit/data.test.ts`](../../tests/unit/data.test.ts) | **10** | 10 英雄/4 技能完整性、定位覆盖、24 装备、5 铭文、地图（3 路/2 基地/18 塔/8 营地+2 Boss/障碍避让/基地门） |
+| [`tests/unit/lineup.test.ts`](../../tests/unit/lineup.test.ts) | **4** | 全英雄×全分路合法阵容、种子确定性、偏好推荐分路、辅助函数 |
+| **合计** | **93** | |
+
+### 2.1 `sim.test.ts` 分组明细
+
+| 分组 | 数量 | 关键断言 |
+|---|---:|---|
+| initial state & snapshot | 5 | 10 英雄 / 18 塔 / 2 水晶 / 10 营地、唯一 id；自动加点消耗初始技能点；快照与实时状态解耦；`drainEvents` 取走即清空；自定义阵容与回退 |
+| NavGrid & hero movement | 6 | A* 绕塔/墙/障碍到达敌方基地；塔毁后解除阻挡；`commandMove` 到达后清指令、阻挡目标落到最近可走点；`setMoveDirection`/`stop`；眩晕/定身/减速 |
+| combat fundamentals | 7 | `def/(def+600)` 减伤与真伤；普攻冷却/事件；暴击与暴击装；护盾吸收；无敌/不可选中；硬控/沉默/魅惑/击飞/韧性；伤害事件字段与顺序 |
+| hero skills — all 10 heroes × 4 actives | 3 | 40 个主动技能均可施放、发 `skillCast`、伤害技能造成伤害；失败原因（冷却/法力/层数/眩晕/引导/非法）；范围截断与方向输入 |
+| hero mechanics & passives | 10 | 李白剑气与 R 消耗；貂蝉花印爆炸、R 引爆、花海增益；后羿日蚀/分裂箭/Q；鲁班每 5 次普攻扫射；悟空/韩信强化普攻；亚瑟护盾/被动；廉颇战意/R 免控；蔡文姬受击治疗与 Q/R |
+| minion waves & rewards | 5 | 10s 首波 3 近战+1 远程；每 3 波炮车；小兵出兵/交战/吸引塔火不卡住；补刀者全额 + 附近队友分享；被动金币 2.5/s |
+| towers | 3 | 外→内→高地→水晶保护；塔优先小兵、英雄攻击友军引仇恨 3s、连续命中增伤；英雄可拆外塔并获得团队金币 |
+| jungle & bosses | 7 | 20s 野怪 / 60s Boss；红蓝 Buff 奖励与 90s 重生；红 Buff +15% AD 与灼烧；暴君全队 Buff/金币；主宰 Buff + 两波三路先锋；Boss 仇恨/砸地；脱战回血重置 |
+| items | 8 | 购买金币/格数/属性/事件；出售 60% 回滚；复活甲；名刀；博学者/虚无法杖/圣杯；回响；闪电匕首；泣血/破军/近卫/霸者 |
+| kills, assists & respawn | 2 | 击杀金币/经验/一血/助攻/复活；塔击杀不给英雄击杀但上播报 |
+| recall & fountain | 1 | 4s 引导、移动/受击打断、传送回家、泉水回复 |
+| match flow & debug helpers | 8 | 投降；20:00 突然死亡仅解除保护；`debugWin`；`debugDamage` 遵守保护/无敌；`debugAdvance`；1/60 与 1/30 等价与大 dt 截断；同种子确定性；ping 事件 |
+| soft unit separation | 1 | 重叠友军被推开而非堆叠 |
+
+> AI 测试中的“玩家选射手挂机”用例断言：挂机玩家在泉水因软分离漂移 < 4 格、辅助不陪站泉水而去下路补位（`tests/unit/ai.test.ts`）。这是对行为边界的回归保护，阈值已按软分离的真实漂移（约 2.5 格）校准。
+
+### 2.2 `ai.test.ts` 分组明细
+
+| 分组 | 数量 | 内容 |
+|---|---:|---|
+| AI 配置与控制器装配 | 4 | 难度参数单调性（反应递减，命中/补刀/侵略性/控龙递增）；10 英雄分路映射与技能顺序；`createAIController` 只接管 4 蓝 + 5 红、`dispose` 生效；`createBotController` 可单控 |
+| AI 实战：普通难度 240 秒 AI 对 AI | 3 | 10 bots 均有移动/普攻/技能/购买/补刀/升级；双方有经济伤害、推塔、控龙、回城、团战与防守；`update` 轻量、指令不刷屏 |
+| 难度差异：easy vs hard（各 120 秒，同种子） | 1 | hard 反应更快、施法/击杀更多、更主动控龙与推进；easy 前期补刀更差 |
+| 默认对局（玩家英雄由玩家控制） | 2 | 只驱动 9 bots，玩家原地不动其余正常对线/刷野；玩家选射手挂机时辅助补位下路、不陪站泉水 |
+| 确定性与健壮性 | 2 | 同种子两次运行完全一致；`autoLevel=false` 时 AI 自行升级技能 |
+
+### 2.3 数据与阵容测试
+
+- `data.test.ts`：10 个唯一英雄且每人 4 个主动（Q/E/R/F 完整）；每个定位至少 2 位英雄；24 件装备价格/属性合法；5 套铭文；地图三路两基地 18 塔；8 普通营地 + 2 Boss；障碍远离兵线/河道/基地/营地/塔；兵线路径与基地门可走；红方路径反转与可走回退；边界与常量自洽。
+- `lineup.test.ts`：每个英雄 × 每个分路都能生成合法 5v5 阵容（10 人不重复、每队恰好各 1 个定位、玩家在蓝方）；同种子确定、不同种子变化；尽量匹配推荐分路；`getRecommendedRole`/`getHeroesForRole` 等辅助。
+
+### 2.4 测试夹具与调试入口
+
+- 单测直接 `new MatchSimulation({...})`；需要玩家操作时用 `sim.setMoveDirection` / `castSkill` / `basicAttack` 等；AI 测试用 `createAIController(sim, difficulty, seed)`（或 `controlPlayer` 接管全部 10 人），循环 `sim.step(1/30); ai.update(1/30)`。
+- 常用 helper：`tests/unit/sim.test.ts` 顶部的 `advance(sim, seconds)`、`debugResetCooldowns`、`debugSetLevel`、`debugAddGold`；`HeroSnapshot` / `MatchSnapshot` 用于断言。
+- E2E 用 `window.__HONOR_ARENA__`（见 [架构 §9](./architecture.md#9-调试-api-与可观测性)）：`getSnapshot()`、`getSim()`、`getRenderer()`、`getUI()`、`getAppState()`、`startMatch()`、`debugAdvance()`、`debugWin()`、`finishMatch()`。
+
+### 2.5 本地运行
+
+```bash
+npm run test            # 单次
+npm run test:watch      # 监听
+npx vitest run tests/unit/sim.test.ts            # 单文件
+npx vitest run tests/unit/ai.test.ts -t "难度"     # 名称过滤
+```
+
+---
+
+## 3. 端到端测试（Playwright）
+
+**配置**（[`playwright.config.ts`](../../playwright.config.ts)）：`testDir: tests/e2e`、`fullyParallel: false`、`workers: 1`、`timeout: 240_000`、`expect.timeout: 15_000`、`retries: CI ? 2 : 0`；`baseURL http://127.0.0.1:4173`；`webServer = npm run preview -- --port 4173`（非 CI 复用已存在服务）；Chromium 启动参数 `--use-angle=swiftshader --enable-unsafe-swiftshader --disable-gpu-sandbox`；失败时保留 trace / video / 失败截图；CI 额外输出 HTML 报告。
+
+**用例**（[`tests/e2e/game.spec.ts`](../../tests/e2e/game.spec.ts)，`serial` 模式）：
+
+| # | 用例 | 步骤与断言 |
+|---|---|---|
+| 1 | 完整流程：菜单/图鉴/设置/选人/商店/暂停/计分板/战斗/投降/结算 | 进入 `/` → 主菜单可见 → 图鉴（≥8 个英雄卡）→ 玩法说明（含 Q/E/R/F 文案）→ 设置开关（`showDamageNumbers` 改变并恢复）→ 选人（选择妲己、`playerRole='mid'`、双方各 5 人、10 英雄不重复、`#hero-preview-host canvas` 挂载）→ 开局（10 英雄 / 18 塔 / 10 营地 / 2 水晶；玩家为妲己）→ `P` 商店（暂停、购买疾步之靴、金币减少、`P` 关闭恢复）→ `Esc` 暂停/恢复 → 按住 `Tab` 计分板（含妲己）→ `WASD` 位移 > 1 格 → 右键移动产生移动指令 → `B` 回城 + `debugAdvance(4.5)` 完成 → `Q` 技能进入冷却 → 将敌方英雄放到身边，左键点击造成伤害 → `Esc` → 投降二次确认 → 失败结算 → 返回大厅 → 断言 0 pageerror / 0 console.error |
+| 2 | 胜利结算、再来一局与暂停返回大厅 | 从菜单选后羿开局 → `debugWin('blue')` → 胜利结算（含“胜利”）→ 再来一局（仍在 game、非暂停）→ `Esc` → 返回大厅二次确认 → 主菜单 → 0 pageerror / 0 console.error |
+
+- 截图产物：`test-results/hero-select.png`、`shop.png`、`gameplay.png`、`postgame-defeat.png`、`postgame-victory.png`（失败时另有 trace/video）。
+- E2E 依赖真实生产构建与 WebGL；`base: './'` 使其同样适用于子路径部署。
+
+**运行**：
+
+```bash
+npm run build
+npx playwright test                    # 2 用例，约 2–4 分钟（视 CPU 负载）
+npx playwright test --headed           # 有头调试
+npx playwright show-report             # 查看 HTML 报告（CI artifact 14 天）
+```
+
+**辅助脚本**（非 CI 门禁，`scripts/` 目前仅 5 个文件）：`scripts/smoke.mjs`（1440×900 冒烟截图）、`scripts/capture-screenshots.mjs`（生成 `docs/screenshots/` 的 8 张图）、`scripts/verify-online.mjs`（线上冒烟）、`scripts/benchmark.mjs`（低画质 A/B 基准）与 `scripts/README.md`。历史开发脚本（perf-inspect / e2e-flow / debug-time / ui-check / screenshot、`src/ui/_debug*`、`src/ui/screenshots/` 等）已清理；`artifacts/` 与 `test-results/` 均被 `.gitignore` 忽略。
+
+---
+
+## 4. CI 工作流
+
+### 4.1 `.github/workflows/ci.yml`
+
+- 触发：`push` / `pull_request` 到 `main`，以及 `workflow_dispatch`；`concurrency: ci-${{ github.ref }}` 自动取消旧运行；`permissions: contents: read`。
+- Job `quality`（`ubuntu-latest`，`timeout-minutes: 20`）：
+  1. `actions/checkout@v4`
+  2. `actions/setup-node@v4`（Node 24，npm 缓存）
+  3. `npm ci`
+  4. `npm run lint`
+  5. `npm run typecheck`
+  6. `npm run test`
+  7. `npm run build`
+  8. `npx playwright install --with-deps chromium`
+  9. `npx playwright test`（CI 下自动重试 2 次、webServer 不复用）
+  10. 上传 `playwright-report/`（`if: always()`，14 天）
+  11. 上传 `dist/`（`if: success()`，命名 `wangzhe-arena-dist`，14 天）
+- 说明：CI 不直接调用 `npm run ci`，而是等价地分步执行（便于定位失败步骤）；`npm run ci` 供本地一键复现。ESLint 0 error 即通过，warning 不阻断。
+- 最近结果：**全绿** — [GitHub Actions CI](https://github.com/tangkris1101-alt/wangzhe-arena/actions/workflows/ci.yml)。
+
+### 4.2 `.github/workflows/deploy.yml`
+
+- 触发：`push` 到 `main`、`workflow_dispatch`；`permissions: contents: read, pages: write, id-token: write`；`concurrency: pages`。
+- `build` job：`npm ci` → `npm run build` → `actions/configure-pages@v5` → `actions/upload-pages-artifact@v3`（`dist/`）。
+- `deploy` job：`actions/deploy-pages@v4`（`environment: github-pages`）。
+- 线上地址：<https://tangkris1101-alt.github.io/wangzhe-arena/>；部署细节与排障见 [deployment.md](./deployment.md)。
+
+### 4.3 本地复现 CI
+
+```bash
+npm ci
+npm run lint && npm run typecheck && npm run test && npm run build
+npx playwright install chromium      # 首次
+npx playwright test
+# 或：npm run ci  （= npm run check + playwright test）
+```
+
+---
+
+## 5. 手工验收清单
+
+> 自动化覆盖主流程；以下用于发布前抽查与探索性测试。建议先在 1440×900 执行一遍，再抽查 1280×720 与 1920×1080。截图脚本：`scripts/capture-screenshots.mjs`。
+
+### 5.1 菜单与信息架构
+
+- [ ] 启动屏正常消失，无卡死；主菜单 3D 展示台（后羿）正常，粒子与竖排诗句/印章可见；页脚非官方声明与版本号可见。
+- [ ] “开始对局”进入选人；“英雄图鉴”打开后 10 位英雄可切换，技能/装备/铭文/故事正确；“玩法说明”含键位、规则、节奏；“设置”可修改并即时生效。
+- [ ] 设置修改后刷新页面仍保留（`localStorage: wangzhe-arena:settings:v1`）；“恢复默认”可用；音量/画质切换无异常。
+- [ ] 图鉴/设置/说明可用 `Esc` 或关闭按钮关闭；弹窗打开时背景不可误操作。
+
+### 5.2 英雄选择
+
+- [ ] 10 张英雄卡完整；点击切换后 3D 预览、定位、属性、技能、推荐出装/铭文、要诀同步更新。
+- [ ] 分路可改（默认英雄主定位）；5 套铭文可切换；3 档难度可切换；自动升级开关与设置同步。
+- [ ] 阵容预览双方各 5 人、10 英雄不重复；“换一批”改变阵容；“开始对局”进入对局且加载无报错。
+- [ ] 返回主菜单可用；直接点“开始对局”玩家为当前英雄。
+
+### 5.3 对局内
+
+| 类别 | 检查项 |
+|---|---|
+| 画面 | 三路、河道、18 塔、2 水晶、野区营地、Boss 坑、兵线正常显示；无穿模/闪烁/黑屏；阴影与 Bloom 与画质一致；相机跟随、鼠标前瞻、滚轮缩放、空格回中正常。 |
+| 移动 | WASD/方向键 8 方向移动；右键点地 A* 寻路并显示目标指示；右键点敌追击；`Esc` 暂停后输入不生效。 |
+| 战斗 | 左键点敌/按住连打；Q/E/R/F 与 1/2/3/4 一致；技能方向/落点跟随鼠标；冷却/法力不足/沉默时给出反馈；被动层数（后羿日蚀、李白剑气、鲁班叠层等）显示正确。 |
+| 英雄机制 | 抽查：亚瑟 Q 强化沉默、后羿 5 层分裂箭、妲己 E 魅惑、韩信 Q 两段、蔡文姬 Q 群疗、廉颇 R 击飞、李白满剑气 F 不可选中、貂蝉 F 引爆花印、悟空强化普攻、鲁班第 5 次扫射。 |
+| HUD | 顶栏击杀/经济/时间/野怪倒计时随对局更新；小地图英雄/塔/营地/视野框正确；血条/护盾/控制/回城引导；低血量与阵亡遮罩；复活倒计时。 |
+| 成长 | 升级获得技能点；自动升级与手动 `Ctrl+Q/E/R/F`（关闭自动升级后）均正确；最高 15 级；装备属性和出售即时生效。 |
+| 商店 | `P` 打开暂停；分类筛选；金币不足/已拥有/背包已满状态正确；购买后装备栏与属性更新；出售返还 60%；阵亡时也可购买；`P`/`Esc` 关闭。 |
+| 回城 | `B` 开始 4s 引导；移动/受击/施法打断；完成传送回泉水并进入 8s 冷却；泉水回复生效。 |
+| 计分板 | 按住 `Tab` 显示双方 KDA/补刀/金币/伤害/承伤/治疗/装备；松开隐藏；窗口失焦自动隐藏。 |
+| 暂停 | `Esc` 暂停/恢复；暂停中音乐降低、模拟冻结；设置可改；投降/返回大厅需二次确认。 |
+| 播报 | 一血、击杀、连杀、推塔、水晶告急、暴君/主宰、突然死亡公告与音效；击杀播报与播报条不重叠。 |
+| 性能 | 1440×900 中端独显/核显目标 ≥ 50–60 FPS；低画质明显减负；长时间对局后无内存持续上涨（观察 10 分钟以上）；切换标签页自动暂停。 |
+
+### 5.4 对局流程
+
+- [ ] 正常推塔：外→内→高地→水晶保护依次解除；任意一路高地告破后水晶可被攻击；水晶被毁 → 2.4s 内结算。
+- [ ] 20:00 突然死亡：公告出现、双方水晶保护解除、对局不直接结束（可用 `debugSetTime(1195)` 快进验证）。
+- [ ] 投降：暂停 → 投降 → 确认 → 失败结算；取消不生效。
+- [ ] 失败/胜利结算：标题、用时、MVP、双方 10 人数据表（KDA/补刀/金币/伤害/承伤/治疗/出装）正确；玩家行高亮。
+- [ ] 再来一局：新对局重置计时、金币、装备、兵线与 AI；`Esc`→返回大厅确认后回主菜单且音乐切回菜单；无残留对象/报错。
+- [ ] 三路兵线持续出兵、每 3 波炮车、每队 45 上限；10 个营地按 20s/60s/65s/90s/120s 刷新；红/蓝/暴君/主宰 Buff 与倒计时显示正确；主宰先锋三路推进。
+- [ ] 泉水/复活：阵亡后按 `7 + 1.9×等级` 秒复活；复活位置在基地出生点并回满状态。
+
+### 5.5 截图与线上
+
+- [ ] 8 张截图可在当前构建重新生成且画面正确：`menu`、`codex`、`hero-select`、`game-start`、`shop`、`gameplay`、`pause`、`postgame`（1440×900）。
+- [ ] 线上地址可访问：菜单 → 选人（3D 预览挂载）→ 开局（10 英雄/18 塔）→ 胜利结算；浏览器控制台无错误；静态资源无 404（子路径 `/wangzhe-arena/` 正常）。
+- [ ] `node scripts/verify-online.mjs` 通过（0 console error）。
+
+---
+
+## 6. 性能与兼容性
+
+### 6.1 性能预算与观测
+
+| 项 | 当前设置 / 观测 |
+|---|---|
+| 上限 | 每队存活小兵 45；弹道 160；区域效果 80；HUD 刷新 80ms；AI 思考 0.14–0.55s；团队协调 ~0.3s；单帧最多追 12 个模拟步（累加器上限 0.75s）；相机距离 >62 格隐藏实体视图 |
+| 画质 | 流畅（0.65x、无阴影/Bloom/点光、粒子 0.32、草 0.25、隐藏小型装饰；软件渲染 3D 再乘 0.75 = 0.4875x） / 均衡（1.25x、1024 阴影、Bloom、粒子 0.75、草 0.65） / 极致（2.0x、2048 阴影、Bloom、粒子/草 1.0） |
+| 构建 | 约 1.77 MB：`index.html` 1.18 kB、CSS 186.90 kB（gzip 34.27）、`three` 619.96 kB（gzip 154.09）、`index` 999.74 kB（gzip 295.03） |
+| 运行时观测 | `window.__HONOR_ARENA__.getAppState()` → `fps`（0.5s 平滑）、`loop.{frames,pausedFrames,steps,dtSum}`；设置 → 显示 FPS；`scripts/benchmark.mjs`（1440×900 SwiftShader low 的帧率/帧耗时/模拟速度）；DevTools Performance / Memory 面板观察 draw call、三角量与堆内存 |
+| 软件渲染 | 自动检测 SwiftShader/llvmpipe → 自动“流畅”并进一步降到 0.4875x 3D 分辨率；截图与 E2E 在 SwiftShader 下运行较慢属预期 |
+| 性能 A/B | 优化前 1.66 fps / 602ms / 模拟 0.44×；优化后 2.9 fps / 345ms / 0.92×（`scripts/benchmark.mjs`，SwiftShader low，1440×900） |
+
+**未建立自动性能门槛**：没有 Lighthouse/Cypress 性能预算或 CI FPS 断言；以上为设计护栏与手工观测。后续可增加性能基线快照比对与真实设备帧率抽检（见 [roadmap](./roadmap.md)）。
+
+### 6.2 兼容性
+
+| 维度 | 结论 |
+|---|---|
+| 浏览器 | CI 自动化：Chromium（Playwright 1.66，SwiftShader）。目标：桌面 Chrome / Edge（推荐，WebGL 2 + 硬件加速）。Firefox 理论可用，未纳入自动验证；Safari 未验证。 |
+| 分辨率 | 截图/验收：1440×900；CSS 断点覆盖 ≤1280、≤1366、≥1700 宽度与 ≤700/780/800 高度；E2E 使用 1280×720。 |
+| 设备 | 桌面键鼠；移动端触控、手柄未实现（页面有 viewport meta，但操作与布局按桌面设计）。 |
+| 运行环境 | Node ≥ 22.12（推荐 24 LTS）；npm；构建产物为纯静态文件，可部署到任意静态托管（已配 GitHub Pages 子路径）。 |
+| 网络 / 隐私 | 无后端、无遥测、无外链字体/图片请求；仅浏览器 `localStorage` 存设置。 |
+| 音频 | 需用户手势解锁；无 Web Audio 时静默降级（不影响玩法）。 |
+| 无 WebGL | 显示中文致命错误层（提示更换浏览器/开启硬件加速）；初始化失败会 `console.error` 并显示错误原因。 |
+
+---
+
+## 7. 调试与复现
+
+| 场景 | 方法 |
+|---|---|
+| 复现指定对局 | `__HONOR_ARENA__.startMatch({ seed: 42, playerHeroId: 'daji', playerRole: 'mid', difficulty: 'normal' })`；同种子同操作可复现 |
+| 快进时间 | `__HONOR_ARENA__.debugAdvance(60)`（1/30 步进并刷新事件/HUD）；`sim.debugSetTime()` 对齐波次 |
+| 直接判胜 | `__HONOR_ARENA__.debugWin('blue')`；`debugWin` 只销毁对方水晶 |
+| 单测复现 | 参考 `tests/unit/sim.test.ts` 中 `castSkill`/`debugSpawnMonster` 等用法 |
+| 查看 AI 行为 | `getAIController().bots`、`coordinator`、`stats`；AI-vs-AI 测试用 `controlPlayer: true` |
+| 线上验证 | `node scripts/verify-online.mjs`；`ONLINE_URL=...` 可换地址 |
+| E2E 失败 | 查看 `test-results/**/error-context.md`、trace（`npx playwright show-trace`）与 video；CI 下载 `playwright-report` artifact |
+| 性能问题 | 先看 `getAppState().fps` 与 `loop`；尝试 `?quality=low`；确认硬件加速未被禁用；用 DevTools Performance 面板定位 draw call / 三角量 / 长任务 |
+
+**常见测试故障**：
+
+| 现象 | 排查 |
+|---|---|
+| Playwright 等待 `webServer` 超时 | 端口 4173 被占用或 `strictPort` 冲突；先 `npm run build`；杀掉占用进程或复用已启动的 preview |
+| E2E 超时 / 极慢 | 并发截图或浏览器任务抢占 CPU；独占运行；CI 环境检查 SwiftShader 是否可用 |
+| 单测失败但本地通过 | 依赖真实时间的断言？全部用模拟步进；检查 Node 版本（≥22.12）；清除 Vitest 缓存 |
+| `npm run build` 类型错误 | 先 `npm run typecheck` 定位；检查是否改了 `types.ts` 而漏改引用 |
+| 线上白屏/资源 404 | 检查 `vite.config.ts` 的 `base: './'` 与 Pages 路径是否 `/wangzhe-arena/`；确认 `deploy.yml` 成功；强刷 / 检查 Pages 设置 |
+
+---
+
+## 8. 测试如何随功能扩展
+
+- **新增英雄/技能**：在 `sim.test.ts` 补「技能可施放 + 命中/治疗/护盾 + 失败路径 + 关键机制/被动」；在 `data.test.ts` 的定位覆盖与技能完整性断言中自动覆盖；必要时在 `ai.test.ts` 补 AI 施法顺序。
+- **新增装备**：在 `sim.test.ts#items` 补购买/出售/被动触发/冷却/优先级边界；`data.test.ts` 校验价格与字段。
+- **AI 改动**：保持确定性与性能断言；新增行为需同时验证 easy/normal/hard 的可观察差异，避免只写“跑完不崩”。
+- **UI / 新界面**：E2E 用 `data-*` 钩子选择器，断言真实状态（`getSim`/`getSnapshot`）而非仅文本；新增主流程时优先扩展现有 serial 用例或新建独立用例，控制总时长 ≤ 3 分钟。
+- **数值改动**：同步 `balance.md`、`data.test.ts` 与 `sim.test.ts` 中硬编码期望；优先用常量/公式断言而非魔法数字。
+- **性能改动**：用 `getAppState().loop`、DevTools 或新增基准记录前后对比；避免在循环内新增每帧 A* 或 DOM 重建。
+
+---
+
+## 9. 已知测试债与注意事项
+
+| 项 | 说明 | 建议 |
+|---|---|---|
+| Lint 告警 | 40 条 warning（未使用变量/常量、`prefer-const`），0 error；`docs/**`、`dist/**` 等被忽略（随清理递减） | 逐步清理；暂不阻断 CI |
+| 无覆盖率门禁 | 未接入 `@vitest/coverage-v8`，无覆盖率报告/阈值 | 后续接入；优先保证规则路径覆盖 |
+| 无视觉回归 | 截图需人工查看；E2E 只断言关键 DOM/状态 | 可加像素阈值对比（注意字体/GPU 差异） |
+| 跨浏览器空白 | 仅 Chromium 自动化；Firefox/Safari 与移动端未验证 | 发布前手工抽查；后续加 Playwright Firefox/WebKit（WebGL 依赖较重） |
+| 软件渲染慢 | SwiftShader 下 E2E 约 2–4 分钟，截图每张数秒；并发时可能触发 300s 超时 | CI 已配重试；本地独占运行；不要并发截图与 E2E |
+| 整局 20:00 突然死亡 | 单测用 `debugSetTime` 覆盖规则；E2E 未实际跑满 20 分钟完整局 | 手工会话/`debugAdvance` 抽查；后续可加“快进到 19:55”的 E2E |
+| 线上链路不在 CI | `verify-online.mjs` 为手动/发布后执行，GitHub Action 不轮询线上 | 发布后执行并记录；可加定时 smoke（谨慎频次） |
+| 单测时长 | 全量约 31–35s（AI 240s 对局 2 次等） | 可接受；如需加速可缩短 AI 对局或拆分并行 |
+| 历史脚本已清理 | `scripts/` 现仅保留 `smoke.mjs`、`capture-screenshots.mjs`、`verify-online.mjs`、`benchmark.mjs`、`README.md`；原 perf-inspect / e2e-flow / debug-time / ui-check / screenshot 等已删除 | 性能观测使用 `scripts/benchmark.mjs` + `getAppState().fps`/`loop` + DevTools；正式门禁以 Vitest + Playwright 为准 |

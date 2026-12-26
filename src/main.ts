@@ -22,7 +22,7 @@ import { getHeroDef } from './game/data/heroes';
 import { formatTime } from './game/sim/math';
 
 const FIXED_DT = 1 / 30;
-const MAX_CATCHUP_STEPS = 8;
+const MAX_CATCHUP_STEPS = 12;
 const HUD_INTERVAL = 0.08;
 const MATCH_END_DELAY = 2.4;
 
@@ -378,6 +378,7 @@ class HonorArenaApp {
       canvas,
       quality: this.settings.quality,
       cameraShake: this.settings.cameraShake,
+      softwareMode: this.softwareRenderer,
     });
     this.gameStage = stage;
     this.gameCanvas = canvas;
@@ -547,7 +548,7 @@ class HonorArenaApp {
     }
     if (!paused) {
       this.processInput();
-      this.accumulator += Math.min(rawDt, 0.5);
+      this.accumulator += Math.min(rawDt, 0.75);
       let steps = 0;
       while (this.accumulator >= FIXED_DT && steps < MAX_CATCHUP_STEPS && this.sim.state.phase === 'playing') {
         this.sim.step(FIXED_DT);
@@ -557,7 +558,7 @@ class HonorArenaApp {
       }
       this.loopStats.steps += steps;
       this.loopStats.accumulator = this.accumulator;
-      if (this.accumulator > FIXED_DT * 10) this.accumulator = 0;
+      if (this.accumulator > FIXED_DT * 24) this.accumulator = 0;
       this.flushEvents();
       if (this.sim.state.phase === 'ended') this.queueMatchEnd();
     } else {

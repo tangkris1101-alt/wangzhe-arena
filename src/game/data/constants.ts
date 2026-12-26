@@ -213,7 +213,7 @@ export const MATCH = {
 } as const;
 
 export const QUALITY_PRESETS = {
-  low: { label: '流畅', pixelRatio: 0.8, shadows: false, bloom: false, particles: 0.45, grass: 0.35, antialias: false },
+  low: { label: '流畅', pixelRatio: 0.65, shadows: false, bloom: false, particles: 0.32, grass: 0.25, antialias: false },
   medium: { label: '均衡', pixelRatio: 1.25, shadows: true, bloom: true, particles: 0.75, grass: 0.65, antialias: true },
   high: { label: '极致', pixelRatio: 2, shadows: true, bloom: true, particles: 1, grass: 1, antialias: true },
 } as const;

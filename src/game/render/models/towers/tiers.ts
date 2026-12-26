@@ -19,17 +19,14 @@ import {
   TAU,
   type Vec3,
   buttressGeometry,
-  clamp01,
   clothPanelGeometry,
   countTriangles,
   crackGeometry,
   createTowerMaterialPack,
-  crystalShard,
   emblemGeometry,
   embossedShape,
   facetedGeometry,
   facingMatrix,
-  flatGlyphMatrix,
   groundRuneGeometry,
   hash01,
   lancetShape,
@@ -42,7 +39,6 @@ import {
   taperedTube,
   type TowerMaterials,
   type TowerMaterialPack,
-  trsMatrix,
 } from './kit';
 
 /* -------------------------------------------------------------------------- */

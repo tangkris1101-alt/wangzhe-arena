@@ -36,9 +36,6 @@ src/ui/
   modals.ts           设置 / 图鉴 / 玩法说明弹窗（ModalLayer）
   postgame.ts         结算（含 computeMvp / computeHeroRating）
   demo.html / demo.ts 独立预览与假数据宿主（仅开发用，不影响主程序）
-  screenshot.mjs      Playwright 截图脚本（开发用）
-  ui-check.mjs        Playwright 功能断言脚本（开发用）
-  screenshots/        自检截图产物
   README.md           本文件
 src/styles/
   main.css            已有启动屏样式（未改动）
@@ -287,11 +284,11 @@ isPaused() === (screen === 'game') && (商店打开 || 计分板按住 || 暂停
 
 ---
 
-## 5. 独立预览与自检（开发用）
+## 5. 独立预览页（开发用）
 
 ```bash
 npm run dev                                   # Vite dev server: http://127.0.0.1:5173
-# 打开预览页：
+# 打开预览页（不经过主程序 / 真实模拟，纯前端假数据）：
 http://127.0.0.1:5173/src/ui/demo.html
 ```
 
@@ -310,15 +307,7 @@ URL 参数：
 
 控制台调试：`__uiDemo.ui`（GameUI）、`__uiDemo.showDamage()`、`__uiDemo.feed()`、`__uiDemo.kill(true)`、`__uiDemo.event('boss')`、`__uiDemo.levelUpNow()`、`__uiDemo.go('game', { scenario: 'dead' })`。
 
-自检脚本（需先启动 5173 dev server；若本机 Playwright 版本与已装 Chromium 不匹配，脚本会自动寻找 `%LOCALAPPDATA%/ms-playwright/chromium-*/chrome-win64/chrome.exe`，也可用 `UI_CHROME_PATH` 指定）：
-
-```bash
-node src/ui/screenshot.mjs                 # 全量截图 → src/ui/screenshots/*.png
-node src/ui/screenshot.mjs 20-game shop    # 只截名字包含关键字的镜头
-node src/ui/ui-check.mjs                   # 功能断言（约 130+ 项：导航/选人/商店/暂停语义/设置持久化/结算/三档分辨率）
-```
-
-> 备注：无 GPU 的无头环境下 CSS transition / animation 不会自动推进（`getComputedStyle` 仍停在起始帧），因此 `ui-check.mjs` 对 tooltip / 横幅断言检查的是 class 与 `textContent`；截图脚本用 `animations: 'disabled'` 或负 `animation-delay` 让首帧就落在美观状态。真实浏览器中动效正常播放。
+> 说明：`demo.html` / `demo.ts` 仅用于脱离主程序单独预览 UI 与调试样式，不参与正式构建入口。集成后的完整流程（菜单 → 图鉴 / 说明 / 设置 → 选人 3D 预览 → 对局 → 商店 / 计分板 / 暂停 → 投降 / 胜利 → 结算 → 重开 / 返回大厅）由项目级 Playwright E2E（`tests/e2e/game.spec.ts`）与 CI 覆盖；最终截图保存在 `docs/screenshots/`，由 `scripts/capture-screenshots.mjs` 生成。
 
 ---
 

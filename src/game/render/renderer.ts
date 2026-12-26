@@ -280,6 +280,8 @@ export interface GameRendererOptions {
   canvas: HTMLCanvasElement;
   quality: QualityLevel;
   cameraShake?: boolean;
+  /** Software WebGL (SwiftShader/llvmpipe): lower low-quality resolution further. */
+  softwareMode?: boolean;
 }
 
 /**
@@ -335,10 +337,14 @@ export class GameRenderer {
   private fpsTime = 0;
   private fps = 60;
   private resizeObserver: ResizeObserver | null = null;
+  private focus: Vec2 = { x: 0, z: 0 };
+  private readonly cullDistance = 62;
+  private softwareMode: boolean;
 
   constructor(options: GameRendererOptions) {
     this.quality = options.quality;
     this.cameraShakeEnabled = options.cameraShake ?? true;
+    this.softwareMode = options.softwareMode ?? false;
     const preset = QUALITY_PRESETS[options.quality];
     this.renderer = new THREE.WebGLRenderer({
       canvas: options.canvas,
@@ -364,13 +370,21 @@ export class GameRenderer {
       this.world.lights.sun.intensity = 2.55;
       this.world.lights.hemi.intensity = 0.86;
       if (options.quality === 'low') {
-        // Software / low-end fallback: keep the two base glows, drop the
-        // distant boss point lights to save fragment work.
+        // Software / low-end fallback: all four point lights are decorative
+        // (the emissive bases, crystals and braziers still glow), so drop
+        // them and the small instanced decoration to cut fragment + vertex
+        // work. Trees, grass, rocks, lanes, river and bases stay.
         this.world.lights.overlord.visible = false;
         this.world.lights.tyrant.visible = false;
+        this.world.lights.baseBlue.visible = false;
+        this.world.lights.baseRed.visible = false;
+        const lowDetail = /^(tree-highlight-|river-reeds$|wildflowers$|mushrooms$|shrubs-|lily-pads$|lotus-blossoms$|river-pebbles$|curb-blocks$)/;
+        this.world.group.traverse((obj) => {
+          if ((obj as THREE.InstancedMesh).isInstancedMesh && lowDetail.test(obj.name)) obj.visible = false;
+        });
       }
     }
-    this.vfx = new VFXManager(this.scene, options.quality, Math.min(window.devicePixelRatio || 1, preset.pixelRatio));
+    this.vfx = new VFXManager(this.scene, options.quality, this.effectivePixelRatio());
     this.ringGeo = new THREE.RingGeometry(0.92, 1.12, 48);
     this.bubbleGeo = new THREE.SphereGeometry(1, 24, 16);
     this.stunGeo = new THREE.TorusGeometry(0.62, 0.06, 8, 24);
@@ -424,6 +438,14 @@ export class GameRenderer {
     this.composer.addPass(this.outputPass);
   }
 
+  private effectivePixelRatio(): number {
+    const preset = QUALITY_PRESETS[this.quality];
+    const base = Math.min(window.devicePixelRatio || 1, preset.pixelRatio);
+    // CPU rasterisers are fill-rate bound: render the 3D scene at ~0.5x on the
+    // software fallback while the DOM HUD stays crisp at native resolution.
+    return this.softwareMode && this.quality === 'low' ? base * 0.75 : base;
+  }
+
   getCanvas(): HTMLCanvasElement {
     return this.renderer.domElement;
   }
@@ -448,7 +470,7 @@ export class GameRenderer {
     if (quality === this.quality) return;
     this.quality = quality;
     const preset = QUALITY_PRESETS[quality];
-    const ratio = Math.min(window.devicePixelRatio || 1, preset.pixelRatio);
+    const ratio = this.effectivePixelRatio();
     this.renderer.setPixelRatio(ratio);
     this.renderer.shadowMap.enabled = preset.shadows;
     this.vfx.setPixelRatio(ratio);
@@ -465,8 +487,7 @@ export class GameRenderer {
     const h = Math.max(1, Math.floor(height));
     this.width = w;
     this.height = h;
-    const preset = QUALITY_PRESETS[this.quality];
-    const ratio = Math.min(window.devicePixelRatio || 1, preset.pixelRatio);
+    const ratio = this.effectivePixelRatio();
     this.renderer.setPixelRatio(ratio);
     this.renderer.setSize(w, h, false);
     this.cameraController.setViewport(w, h);
@@ -634,6 +655,8 @@ export class GameRenderer {
       this.fpsTime = 0;
     }
     this.world.update(dt, this.elapsed);
+    const playerForCull = sim.getPlayer();
+    this.focus = playerForCull ? playerForCull.pos : { x: 0, z: 0 };
     this.syncEntities(dt, sim);
     this.vfx.update(dt, sim);
     const player = sim.getPlayer();
@@ -888,6 +911,11 @@ export class GameRenderer {
   }
 
   private updateHeroView(view: EntityView, hero: Hero, dt: number): void {
+    if (!hero.isPlayer && this.isFar(hero.pos)) {
+      this.hideView(view);
+      return;
+    }
+    view.group.visible = true;
     const target = new THREE.Vector3(hero.pos.x, 0, hero.pos.z);
     const dist = view.group.position.distanceTo(target);
     if (dist > 9 || !hero.alive) {
@@ -973,6 +1001,10 @@ export class GameRenderer {
   }
 
   private updateMinionView(view: EntityView, minion: Minion, dt: number): void {
+    if (this.isFar(minion.pos)) {
+      this.hideView(view);
+      return;
+    }
     const target = new THREE.Vector3(minion.pos.x, 0, minion.pos.z);
     const dist = view.group.position.distanceTo(target);
     if (dist > 7 || !minion.alive) view.group.position.copy(target);
@@ -1001,6 +1033,11 @@ export class GameRenderer {
   }
 
   private updateTowerView(view: EntityView, tower: Tower, dt: number): void {
+    if (this.isFar(tower.pos)) {
+      this.hideView(view);
+      return;
+    }
+    view.group.visible = true;
     view.group.position.set(tower.pos.x, 0, tower.pos.z);
     const facing = tower.team === 'blue' ? -Math.PI / 4 : (Math.PI * 3) / 4;
     view.group.rotation.y = Math.PI / 2 - facing;
@@ -1034,6 +1071,11 @@ export class GameRenderer {
   }
 
   private updateCrystalView(view: EntityView, crystal: Crystal, dt: number): void {
+    if (this.isFar(crystal.pos)) {
+      this.hideView(view);
+      return;
+    }
+    view.group.visible = true;
     view.group.position.set(crystal.pos.x, 0, crystal.pos.z);
     const facing = crystal.team === 'blue' ? -Math.PI / 4 : (Math.PI * 3) / 4;
     view.group.rotation.y = Math.PI / 2 - facing;
@@ -1065,6 +1107,11 @@ export class GameRenderer {
   }
 
   private updateMonsterView(view: EntityView, monster: Monster, dt: number): void {
+    if (this.isFar(monster.pos)) {
+      this.hideView(view);
+      view.wasActive = monster.active;
+      return;
+    }
     if (!monster.active) {
       view.group.visible = false;
       view.bar.group.visible = false;
@@ -1128,6 +1175,20 @@ export class GameRenderer {
 
   projectToScreen(pos: Vec2, y = 1.2): { x: number; y: number; visible: boolean } {
     return this.cameraController.worldToScreen(pos, y);
+  }
+
+  private isFar(pos: Vec2): boolean {
+    return Math.hypot(pos.x - this.focus.x, pos.z - this.focus.z) > this.cullDistance;
+  }
+
+  private hideView(view: EntityView): void {
+    view.group.visible = false;
+    view.bar.group.visible = false;
+    if (view.label) view.label.sprite.visible = false;
+    view.shieldBubble.visible = false;
+    if (view.stunRing) view.stunRing.visible = false;
+    if (view.recallRing) view.recallRing.visible = false;
+    if (view.buffRing) view.buffRing.visible = false;
   }
 
   screenToWorld(x: number, y: number): Vec2 {

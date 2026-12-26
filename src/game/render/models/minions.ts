@@ -49,7 +49,6 @@ import {
   TAU,
   type BoneSpec,
   type MinionMaterialPack,
-  type MinionMaterials,
   type Vec3,
   clamp,
   clamp01,
@@ -66,9 +65,7 @@ import {
   flatGlyphMatrix,
   groundRuneGeometry,
   hash01,
-  lerp,
   pulse,
-  radialXMatrix,
   runeGlyphGeometry,
   smoothstep,
   taperedTube,
@@ -104,13 +101,6 @@ function localSb(
     tmp.copy(matrix).multiply(trsMatrix(pos, rot, scale));
     sb.add(key, bone, geometry, { matrix: tmp });
   };
-}
-
-function shapeFrom(points: [number, number][]): THREE.Shape {
-  const s = new THREE.Shape();
-  points.forEach(([x, y], i) => (i === 0 ? s.moveTo(x, y) : s.lineTo(x, y)));
-  s.closePath();
-  return s;
 }
 
 /** 骑士鸢盾 / 龙盾轮廓（顶部微拱、底部收尖），中心在原点，宽 w、高 h。 */
@@ -1608,7 +1598,8 @@ export function createMinionModel(type: MinionType, team: Team, isSuper = false)
       case 'attack':
       case 'cast':
         if (!deadActive) {
-          startAttack(next === 'cast' ? spec.attackDur * 1.15 : spec.attackDur, next === 'cast');
+          // playAction() 可能已用自定义 duration 触发攻击；已在攻击中时保留该时长与进度。
+          if (!attackPlaying) startAttack(next === 'cast' ? spec.attackDur * 1.15 : spec.attackDur, next === 'cast');
           if (state.actionTime !== undefined) attackT = Math.max(0, state.actionTime);
         }
         break;
@@ -1706,8 +1697,8 @@ export function createMinionModel(type: MinionType, team: Team, isSuper = false)
 
     /* --------------------------- 动画量计算 --------------------------- */
     const p = attackPlaying ? clamp01(attackT / attackDur) : 0;
-    // 外部传入短时长时压缩前摇（34%），让命中/发射与渲染器的事件节奏保持接近。
-    const hitAt = attackDur < spec.attackDur - 0.01 ? 0.34 : spec.hitAt;
+    // 外部传入短时长时压缩前摇（26%），让命中/发射与渲染器的事件节奏保持接近。
+    const hitAt = attackDur < spec.attackDur - 0.01 ? 0.26 : spec.hitAt;
     const windup = attackPlaying ? (p < hitAt ? smoothstep(0, hitAt * 0.82, p) : 1 - smoothstep(hitAt, hitAt + 0.14, p)) : 0;
     const hitQ = attackPlaying && p >= hitAt ? clamp01((p - hitAt) / 0.44) : 0;
     const strike = attackPlaying && p >= hitAt ? Math.sin(Math.min(1, hitQ) * Math.PI) : 0;
