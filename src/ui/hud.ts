@@ -11,6 +11,7 @@ import {
   passiveEmblem,
   skillEmblem,
 } from './art';
+import { BUFF_ICONS, HUD_PILL_ICONS, gameIconSvg, type GameIconId } from './gameIcons';
 import {
   clamp,
   esc,
@@ -83,12 +84,14 @@ const SKILL_FAIL_TEXT: Record<string, string> = {
   channel: '正在引导其他技能',
 };
 
-const BUFF_META: Record<string, { glyph: string; color: string }> = {
-  redBuff: { glyph: '红', color: '#ff7a5c' },
-  blueBuff: { glyph: '蓝', color: '#6fb6ff' },
-  tyrant: { glyph: '暴', color: '#ffb347' },
-  overlord: { glyph: '主', color: '#c9a2ff' },
+const BUFF_META: Record<string, { icon: GameIconId; color: string }> = {
+  redBuff: { icon: BUFF_ICONS.redBuff, color: '#ff7a5c' },
+  blueBuff: { icon: BUFF_ICONS.blueBuff, color: '#6fb6ff' },
+  tyrant: { icon: BUFF_ICONS.tyrant, color: '#ffb347' },
+  overlord: { icon: BUFF_ICONS.overlord, color: '#c9a2ff' },
 };
+
+const DEFAULT_BUFF_META: { icon: GameIconId; color: string } = { icon: BUFF_ICONS.default, color: '#e8c477' };
 
 const DAMAGE_KINDS: Record<string, DamageNumberKind> = {
   physical: 'physical',
@@ -322,7 +325,7 @@ export class HudScreen {
 
       <header class="hud-topbar" aria-label="比分与时间">
         <div class="hud-team hud-team--blue" data-hud-team="blue">
-          <span class="hud-team__crest">蓝</span>
+          <span class="hud-team__crest" aria-hidden="true">${gameIconSvg('checked-shield')}</span>
           <div class="hud-team__main">
             <span class="hud-team__tag" data-hud-tag="blue">蓝方</span>
             <b class="hud-team__kills" data-hud-kills="blue">0</b>
@@ -340,18 +343,18 @@ export class HudScreen {
             <span class="hud-team__tag" data-hud-tag="red">红方</span>
             <b class="hud-team__kills" data-hud-kills="red">0</b>
           </div>
-          <span class="hud-team__crest">红</span>
+          <span class="hud-team__crest" aria-hidden="true">${gameIconSvg('checked-shield')}</span>
         </div>
       </header>
       <div class="hud-objectives" data-hud-objectives aria-label="史诗资源"></div>
 
       <div class="hud-topleft">
         <div class="hud-infopill glass-pill">
-          <span class="hud-infopill__glyph">兵</span>
+          <span class="hud-infopill__glyph" aria-hidden="true">${gameIconSvg(HUD_PILL_ICONS.minions)}</span>
           <div><em>兵线 · 第 <b data-hud-wave>1</b> 波</em><span>距下一波 <b data-hud-nextwave>00:10</b></span></div>
         </div>
         <div class="hud-infopill glass-pill">
-          <span class="hud-infopill__glyph">塔</span>
+          <span class="hud-infopill__glyph" aria-hidden="true">${gameIconSvg(HUD_PILL_ICONS.towers)}</span>
           <div><em>防御塔</em><span><i class="dot dot--blue"></i>蓝 <b data-hud-towers="blue">9</b><i class="dot-sep">·</i><i class="dot dot--red"></i>红 <b data-hud-towers="red">9</b></span></div>
         </div>
       </div>
@@ -1006,10 +1009,10 @@ export class HudScreen {
       this.cache.set('buffs', buffSig);
       this.elBuffs.innerHTML = buffs
         .map((b, i) => {
-          const meta = BUFF_META[b.id] ?? BUFF_META[b.source] ?? { glyph: '增', color: '#e8c477' };
+          const meta = BUFF_META[b.id] ?? BUFF_META[b.source] ?? DEFAULT_BUFF_META;
           const label = (b.name || b.id).replace(/之力$/, '');
           const short = label.length > 4 ? label.slice(0, 4) : label;
-          return `<span class="hc-buff" data-tip="buff:${i}" style="--bc:${meta.color}"><i>${esc(meta.glyph)}</i><b>${esc(short)}</b><em>${Math.max(0, Math.ceil(b.remaining))}s</em></span>`;
+          return `<span class="hc-buff" data-tip="buff:${i}" style="--bc:${meta.color}"><i>${gameIconSvg(meta.icon)}</i><b>${esc(short)}</b><em>${Math.max(0, Math.ceil(b.remaining))}s</em></span>`;
         })
         .join('');
     }
@@ -1164,7 +1167,7 @@ export class HudScreen {
           const killerName = ev.killerName || (ev.killerId == null ? '防御塔' : '英雄');
           const killerCrest = ev.killerHeroId
             ? heroAva(ev.killerHeroId, 'xs')
-            : `<span class="feed-crest">${ev.killerId == null ? '塔' : '兵'}</span>`;
+            : `<span class="feed-crest">${gameIconSvg(ev.killerId == null ? HUD_PILL_ICONS.towers : HUD_PILL_ICONS.minions)}</span>`;
           const victimCrest = heroAva(ev.victimHeroId, 'xs');
           const tag = ev.firstBlood
             ? '<span class="feed-tag feed-tag--fb">第一滴血</span>'
@@ -1228,7 +1231,7 @@ export class HudScreen {
             const boss = ev.monsterType === 'tyrant' ? '暴君' : '主宰';
             const own = ev.team === playerTeam;
             this.pushFeed(
-              `<span class="feed-item__ico feed-item__ico--boss">${ev.monsterType === 'tyrant' ? '暴' : '主'}</span><span class="feed-item__text"><b>${boss}</b> 被 ${TEAM_LABEL[ev.team]}击败</span>`,
+              `<span class="feed-item__ico feed-item__ico--boss">${gameIconSvg(ev.monsterType === 'tyrant' ? BUFF_ICONS.tyrant : BUFF_ICONS.overlord)}</span><span class="feed-item__text"><b>${boss}</b> 被 ${TEAM_LABEL[ev.team]}击败</span>`,
               own ? 'ally' : 'enemy',
               8000,
             );
@@ -1499,12 +1502,13 @@ export class HudScreen {
       const idx = Number(key.slice(5));
       const b = hero?.buffs?.[idx];
       if (!b) return null;
-      const meta = BUFF_META[b.id] ?? BUFF_META[b.source] ?? { glyph: '增', color: '#e8c477' };
+      const meta = BUFF_META[b.id] ?? BUFF_META[b.source] ?? DEFAULT_BUFF_META;
       return {
         kicker: '增益效果',
         title: b.name || b.id,
         subtitle: `剩余 ${Math.max(0, b.remaining).toFixed(1)} 秒`,
         accent: meta.color,
+        iconHtml: `<span class="emblem emblem--buff" style="--ec:${meta.color}" aria-hidden="true"><span class="emblem__sheen"></span><span class="emblem__glyph">${gameIconSvg(meta.icon)}</span></span>`,
         body: b.description ?? '击杀野怪或史诗资源获得的临时增益。',
         meta: [{ label: '剩余时间', value: `${Math.max(0, b.remaining).toFixed(1)} 秒` }],
       };

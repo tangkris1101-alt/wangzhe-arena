@@ -9,6 +9,8 @@
 | `capture-screenshots.mjs` | 以 1440×900、高画质拍摄交付截图到 `docs/screenshots/` | `node scripts/capture-screenshots.mjs` |
 | `verify-online.mjs` | 验证 GitHub Pages 线上站点：菜单 → 选人 3D 预览 → 对局 → 胜利结算 | `node scripts/verify-online.mjs` |
 | `benchmark.mjs` | 性能采样：默认 SwiftShader 低画质 A/B；`--gpu` 用 ANGLE 调用硬件 GPU（默认 high）并校验非软件渲染 | `node scripts/benchmark.mjs --gpu` |
+| `fetch-game-icons.mjs` | 读取 `game-icons/selection.json` + `authors.json`，拉取/校验 115 个 Game Icons，生成 `src/ui/gameIcons.generated.ts`、`docs/icon-credits.md` 与审阅图 | `node scripts/fetch-game-icons.mjs --batch` |
+| `render-hero-portraits.mjs` | 用现有 3D 模型渲染 10 张 256×256 透明 WebP 英雄头像与接触表 | `node scripts/render-hero-portraits.mjs` |
 
 ## benchmark.mjs
 
@@ -33,9 +35,35 @@ BENCH_DPR=2 node scripts/benchmark.mjs --gpu   # 高 DPI；PowerShell：$env:BEN
 npm run test:e2e:gpu   # playwright.gpu.config.ts：ANGLE + 本机 GPU，同一套 2 条用例
 ```
 
-- 用例内读取 `WEBGL_debug_renderer_info` 并断言不是 SwiftShader；RTX 3070 实测 2/2 通过，覆盖首次加载遮罩、休息室重开、暂停返回大厅与大厅再次开局（验证渲染器复用）；最近空闲测得 26.9s + 14.5s（约 41 秒），冷编译/全图预热或并发负载下约 1–2 分钟。
+- 用例内读取 `WEBGL_debug_renderer_info` 并断言不是 SwiftShader；RTX 3070 实测 2/2 通过，覆盖首次加载遮罩、休息室重开、暂停返回大厅与大厅再次开局（验证渲染器复用），并断言导航/技能/装备/指南/设置图标 SVG 与 10 张头像加载；最近空闲测得 30.7s + 14.2s（约 45 秒），冷编译/全图预热或并发负载下约 1–2 分钟。
 - `PW_ANGLE` 可覆盖后端（Windows 默认 `d3d11`，macOS 默认 `metal`，其它默认 `gl`）。
 - CI 的 GitHub 托管 runner 无 GPU，默认 `npx playwright test` 继续固定 SwiftShader，专门验证软件回退路径。
+
+## 图标（fetch-game-icons.mjs）
+
+```bash
+node scripts/fetch-game-icons.mjs                   # 拉取 + 校验 + 生成模块/署名 + 审阅图
+node scripts/fetch-game-icons.mjs --batch           # 只用 Iconify 批量端点（避免单图标限流）
+node scripts/fetch-game-icons.mjs --no-sheets       # 只生成模块与 docs/icon-credits.md
+node scripts/fetch-game-icons.mjs --refresh-authors # 从 GitHub 目录树重建 scripts/game-icons/authors.json
+```
+
+- **输入**：`scripts/game-icons/selection.json`（10 个映射组、115 个唯一图标）与 `scripts/game-icons/authors.json`（Game Icons 作者目录）。输出：`src/ui/gameIcons.generated.ts`、`docs/icon-credits.md`、`artifacts/icons-*.png`。
+- **校验**：每个 SVG 必须是 512×512、单根、仅安全标签/属性，颜色只用 `currentColor`/`none`；`src/ui/gameIcons.ts` 的 10 个映射对象必须与选择清单逐项一致；审阅图会 DOM 检查图标数量、尺寸、无裁切/重叠。
+- **网络**：Iconify 单图标端点会限流（HTTP 429），脚本自动回退到批量端点；需要网络时可加 `--batch`。**不要手改**生成的 TS 与署名文件；新增/更换图标请改选择清单与映射后重跑。
+- **许可**：Game Icons（CC BY 3.0；Zeromancer 标注 CC0）；必须保留完整作者署名与 CC BY 3.0 链接。`artifacts/` 下的审阅图与旧产物不入库，正式署名在 `docs/icon-credits.md`。
+
+## 英雄头像（render-hero-portraits.mjs）
+
+```bash
+node scripts/render-hero-portraits.mjs                 # 渲染全部 10 位 + 接触表（约 10 秒）
+node scripts/render-hero-portraits.mjs --only=daji    # 只重拍一位，其余从磁盘读取后重建接触表
+node scripts/render-hero-portraits.mjs --no-sheet     # 不重建接触表
+```
+
+- 通过 Vite 临时服务加载 `scripts/portraits.html/js`，以 `createHeroModel(heroId, 'blue')` 建立本项目 3D 模型，待机后按头/头饰取景，1024² WebGL 渲染 → 256×256 透明 WebP 输出到 `src/assets/heroes/<id>.webp`；同时保存 `artifacts/portrait-<id>.png` 调试图与 `artifacts/hero-portraits-contact.png` 接触表。
+- 需要本机 Chrome + 可用硬件 GPU；脚本用 `--enable-gpu --ignore-gpu-blocklist --use-angle=d3d11`（Windows）并对 SwiftShader/软件回退直接失败。Vite 自动选择 ≥5190 的空闲端口。
+- 头像属于项目原创美术（由自有 3D 模型渲染），不含官方立绘；E2E 会断言 10 张头像加载成功及 `data-portrait` 标记。重拍后请复核接触表并跑一次 `npx playwright test -c playwright.gpu.config.ts`。
 
 ## 环境变量
 

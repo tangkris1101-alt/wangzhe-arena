@@ -1,6 +1,6 @@
 # 王者峡谷 · 重燃
 
-> **HONOR ARENA: REFORGED** — 5v5 网页 MOBA 复刻 · 原创代码与程序化美术 · 非官方同人学习项目
+> **HONOR ARENA: REFORGED** — 5v5 网页 MOBA 复刻 · 原创代码与程序化美术 · 开放图标署名 · 非官方同人学习项目
 
 [![CI](https://github.com/tangkris1101-alt/wangzhe-arena/actions/workflows/ci.yml/badge.svg)](https://github.com/tangkris1101-alt/wangzhe-arena/actions/workflows/ci.yml)
 [![Deploy to GitHub Pages](https://github.com/tangkris1101-alt/wangzhe-arena/actions/workflows/deploy.yml/badge.svg)](https://github.com/tangkris1101-alt/wangzhe-arena/actions/workflows/deploy.yml)
@@ -8,7 +8,7 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-e8c477.svg)](./LICENSE)
 [![GPU 实测](https://img.shields.io/badge/GPU-RTX%203070%20%C2%B7%20ANGLE%20D3D11-76b900.svg)](#性能与兼容性)
 
-一款可以在浏览器里直接开玩的 **5v5 单机 MOBA**：选一位英雄，和 4 位 AI 队友、5 位 AI 对手在 160×160 的原创峡谷里对线、刷野、控龙、推塔，20:00 进入突然死亡，直到一方水晶告破。**10 位英雄 × 4 个主动技能（共 40 个）、24 件装备、5 套铭文、三路兵线、18 座防御塔、8 个野怪营地 + 暴君/主宰**，全部由 TypeScript + Three.js + Web Audio 从零实现；不包含任何第三方美术、音频素材。
+一款可以在浏览器里直接开玩的 **5v5 单机 MOBA**：选一位英雄，和 4 位 AI 队友、5 位 AI 对手在 160×160 的原创峡谷里对线、刷野、控龙、推塔，20:00 进入突然死亡，直到一方水晶告破。**10 位英雄 × 4 个主动技能（共 40 个）、24 件装备、5 套铭文、三路兵线、18 座防御塔、8 个野怪营地 + 暴君/主宰**，全部由 TypeScript + Three.js + Web Audio 从零实现。界面图标来自 **Game Icons（CC BY 3.0，已逐项署名）**，10 张英雄头像由本项目 3D 模型渲染，其余模型、贴图、特效、音效与音乐均为原创程序化生成。
 
 > ⚠️ **非官方声明**：本项目与腾讯公司、天美工作室群及《王者荣耀》官方**没有任何关联**，也未获授权或认可。“王者荣耀”“王者峡谷”及部分英雄名、技能名与玩法概念源自《王者荣耀》，知识产权归原权利人所有。本项目仅用于学习、研究与交流，**不用于商业发行**。详见 [非官方声明与许可](#许可与非官方声明)。
 
@@ -27,7 +27,7 @@
 
 ## 📸 截图预览
 
-> 截图由 `scripts/capture-screenshots.mjs` 在 1440×900、画质“极致”下对生产构建自动拍摄，存放于 [`docs/screenshots/`](./docs/screenshots)；画面均为游戏内实时 3D 渲染 + DOM HUD。
+> 截图由 `scripts/capture-screenshots.mjs` 在 1440×900、画质“极致”（`?quality=high&autoQuality=0`）下对生产构建自动拍摄，存放于 [`docs/screenshots/`](./docs/screenshots)；画面均为游戏内实时 3D 渲染 + DOM HUD，头像与界面图标来自本项目 3D 模型渲染与 Game Icons。
 
 | 主菜单 · 3D 英雄展示台 | 英雄选择 · 实时阵容与图鉴式面板 |
 |---|---|
@@ -53,9 +53,10 @@
 | **10 位英雄 × 4 主动技能** | 亚瑟、后羿、妲己、韩信、蔡文姬、廉颇、李白、貂蝉、孙悟空、鲁班七号；每位 1 个被动 + Q/E/R/F 四个主动，共 **40 个主动技能**，含护盾、击飞、魅惑、剑阵不可选中、花印引爆、扫射、追踪狐火等机制。 |
 | **自研确定性模拟层** | 纯 TypeScript、零 DOM / Three.js 依赖、固定步长（1/30s）、种子随机数；同一阵容与种子 + 相同指令序列，结果可复现（有单测保证）。表现层只读快照、消费事件。 |
 | **原创程序化 3D 美术** | 10 个多部件风格化英雄模型（约 1.7–2.6 万三角/位，构建期实测）、6 种野怪与 Boss、3 级防御塔、4 类小兵、2 座基地水晶、程序化峡谷地形/河道/植被/天空，全部由代码生成几何、材质与贴图；无外部模型/贴图。 |
+| **完整图标与英雄头像体系** | **115 个** Game Icons（CC BY 3.0，8 位作者，已逐项署名）替换全部文字占位：50 个技能/被动、24 件装备、5 套铭文、5 个分路、10 个英雄徽章、5 个增益、5 个商店页签、6 张玩法卡、3 个设置分区、2 个 HUD 胶囊；**10 张英雄头像**由本项目 3D 模型渲染，用于选人、HUD、计分板、结算与小地图。 |
 | **有手感的操作方案** | WASD/方向键移动、鼠标瞄准、左键普攻（按住连击）、右键点地移动/点敌攻击、Q/E/R/F 技能（1/2/3/4 亦可）、B 回城、P 商店、Tab 计分板、Esc 暂停、空格镜头回中、Ctrl+技能手动升级、滚轮缩放。 |
 | **会打运营的 AI** | 4 蓝方队友 + 5 红方敌人的 9 个 Bot：分路对线、补刀、换血、刷野、控龙、游走、团战集火、防守与推进；三档难度在反应、命中、侵略性、补刀与控龙意愿上分层。 |
-| **完整 HUD 与中文界面** | 小地图、技能冷却、装备栏、24 件商店、计分板、暂停/设置、回城引导、死亡/低血量提示、伤害数字、击杀播报与公告；全中文，并适配 1280 / 1440 / 1920 宽度。 |
+| **完整 HUD 与中文界面** | 小地图（英雄头像标记）、技能冷却、装备栏、24 件商店、计分板、暂停/设置、回城引导、死亡/低血量提示、伤害数字、击杀播报与公告；图标 + 渐变徽章贯穿菜单、选人、图鉴、商店与结算；全中文，并适配 1280 / 1440 / 1920 宽度。 |
 | **全程序化音频** | 31 种 Web Audio 合成音效 + 菜单/战斗/胜利/失败 4 套情绪音乐，无任何第三方音频文件；首次交互后解锁。 |
 | **可验证的工程质量** | Vitest 93 项单测、Playwright 2 个端到端用例、ESLint、TypeScript strict、生产构建与 GitHub Actions CI + Pages 部署，全部落地。 |
 
@@ -160,8 +161,9 @@ npm run ci            # check + Playwright（等价于 CI 门禁）
 
 - **主菜单**：3D 英雄展示台（后羿）、开始对局、英雄图鉴（10 位英雄 × 技能/推荐出装/铭文/背景故事）、玩法说明、设置。
 - **设置**（`localStorage` 持久化）：主音量 / 音乐音量 / 音效音量、画质（流畅 / 均衡 / 极致）、镜头震动、自动升级、伤害数字、显示 FPS、默认难度；支持“恢复默认”。
-- **英雄选择**：10 英雄卡片、3D 预览、分路、5 套铭文、3 档难度、实时阵容（“换一批”）、技能/被动/推荐出装/要诀。
-- **对局 HUD**：顶栏（击杀比分、经济、对局时间、野怪倒计时）、小地图（英雄 / 塔 / 野怪 / 视野框）、技能栏（冷却、法力、等级、被动层数）、装备栏、金币、商店、计分板、暂停、回城、阵亡与低血量提示、伤害数字、击杀播报、公告、操作提示。
+- **英雄选择**：10 英雄卡片（3D 渲染头像）、3D 预览、分路、5 套铭文、3 档难度、实时阵容（“换一批”）、技能/被动/推荐出装/要诀；每个英雄带有独立徽章水印。
+- **对局 HUD**：顶栏（击杀比分、经济、对局时间、野怪倒计时）、小地图（英雄头像 / 塔 / 野怪 / 视野框）、技能栏（图标、冷却、法力、等级、被动层数）、装备栏、金币、商店、计分板、暂停、回城、阵亡与低血量提示、伤害数字、击杀播报、公告、操作提示。
+- **图标与头像**：`scripts/game-icons/selection.json` 记录 115 个图标与用法的映射，`src/ui/gameIcons.ts` 提供强类型映射与 `gameIconSvg()`，`src/ui/gameIcons.generated.ts` 内联 SVG；英雄头像由 `scripts/render-hero-portraits.mjs` 从现有 3D 模型渲染为 256×256 透明 WebP。署名与许可见 [docs/icon-credits.md](./docs/icon-credits.md) 与 [THIRD_PARTY_NOTICES.md](./THIRD_PARTY_NOTICES.md)。
 - **结算**：胜/负标题与用时、MVP（透明评分公式）、双方 10 人数据表（KDA / 补刀 / 金币 / 伤害 / 承伤 / 治疗 / 出装）、再来一局、返回大厅。
 - **加载与自适应性能**：进入对局时显示分阶段加载遮罩并预热全图场景/实体着色器；渲染器、几何/材质缓存与着色器程序跨局复用。首次冷编译 + 全图实体预热约 10–12 秒，重新开局/返回大厅再开约 2 秒；开局 5 秒后若连续约 1.5 秒平均 FPS < 35，自动降低一档画质并提示，手动改回后本局不再自动调整，`?autoQuality=0` 可关闭。
 
@@ -175,7 +177,7 @@ npm run ci            # check + Playwright（等价于 CI 门禁）
 |---|---|---|
 | 构建 / 语言 | **Vite 8** + **TypeScript 6**（strict） | 纯 ESM；`tsc --noEmit` 类型检查；ES2022 产物。 |
 | 3D 渲染 | **Three.js 0.188** | WebGLRenderer、EffectComposer、UnrealBloomPass、自定义晕影 Pass、PBR + 自写 rim-light、Canvas 生成贴图、SkinnedMesh、程序化地形 / 植被 / 建筑 / 角色 / VFX。 |
-| UI | **纯 DOM + CSS** | 无前端框架；`src/ui/**` 负责菜单、选人、HUD、商店、计分板、暂停、结算、弹窗；小地图为独立 Canvas。 |
+| UI | **纯 DOM + CSS** | 无前端框架；`src/ui/**` 负责菜单、选人、HUD、商店、计分板、暂停、结算、弹窗；小地图为独立 Canvas。图标为内联 SVG（Game Icons，CC BY 3.0）+ 原创线性功能图标；英雄头像为 3D 模型渲染的 WebP。 |
 | 模拟层 | **自研确定性 5v5 MOBA** | 纯 TypeScript，固定步长 1/30s、子步细分、种子 RNG；不依赖 DOM / Three.js；A* 寻路、技能处理器、事件队列、快照。 |
 | AI | 自研 Bot 框架 | 每英雄一个 Bot + 队伍协调器；只通过模拟层公开 API 操作；三档难度。 |
 | 音频 | **Web Audio API** | 31 种合成音效 + 4 套程序化情绪音乐；无音频文件。 |
@@ -212,15 +214,15 @@ npm run ci            # check + Playwright（等价于 CI 门禁）
 | `npm run lint` | 通过：0 errors，39 warnings（未使用变量等非阻断告警；随代码清理递减）。 |
 | `npm run typecheck` | 通过。 |
 | `npm run test` | **93 / 93 通过**：`sim.test.ts` 67、`ai.test.ts` 12、`data.test.ts` 10、`lineup.test.ts` 4（约 30–47 秒，视机器负载）。 |
-| `npm run build` | 通过：105 模块；产物约 1.8 MB（`three` 619.96 kB / 154.09 kB gzip、`index` 1,008.52 kB / 297.68 kB gzip、CSS 188.82 kB / 34.64 kB gzip）。 |
-| `npx playwright test` | **2 / 2 通过**（约 2–4 分钟，最近本地 2.6 分钟；Chromium headless + SwiftShader，生产构建 preview）。 |
-| `npm run test:e2e:gpu` | **2 / 2 通过**（本机 RTX 3070 + ANGLE D3D11；最近 26.9s + 14.5s；含加载遮罩、重开与大厅再开局；测试内断言 WebGL 确为硬件渲染）。 |
+| `npm run build` | 通过：117 模块；产物约 2.05 MB（`three` 619.96 kB / 154.09 kB gzip、`index` 1,174.54 kB / 374.41 kB gzip、CSS 190.78 kB / 34.98 kB gzip、10 张头像 WebP 162.1 kB）。 |
+| `npx playwright test` | **2 / 2 通过**（约 3 分钟，最近本地 1.8m + 1.2m；Chromium headless + SwiftShader，生产构建 preview；含图标/头像断言）。 |
+| `npm run test:e2e:gpu` | **2 / 2 通过**（本机 RTX 3070 + ANGLE D3D11；最近 30.7s + 14.2s；含加载遮罩、重开、大厅再开局、图标/头像断言；测试内断言 WebGL 确为硬件渲染）。 |
 | GitHub Actions CI | **全绿**：[GitHub Actions CI](https://github.com/tangkris1101-alt/wangzhe-arena/actions/workflows/ci.yml)。 |
 | 在线部署验证 | 通过：菜单 → 选人 3D 预览 → 对局（10 英雄 / 18 塔）→ 胜利结算，0 console error。 |
 
 **CI 工作流**（[`.github/workflows/ci.yml`](./.github/workflows/ci.yml)）：`npm ci` → `lint` → `typecheck` → `test` → `build` → 安装 Chromium → `npx playwright test`；上传 Playwright 报告与 `dist` 产物（14 天）。**部署工作流**（[`.github/workflows/deploy.yml`](./.github/workflows/deploy.yml)）：push 到 `main` 或手动触发，构建后发布到 GitHub Pages。
 
-E2E 覆盖：菜单 / 图鉴 / 玩法说明 / 设置开关、选人（妲己 + 实时阵容 + 3D 预览挂载）、开局 10 英雄/18 塔/10 野怪/2 水晶、加载遮罩显示并在对局就绪后隐藏、商店购买、暂停/恢复、Tab 计分板、WASD 移动、右键移动、回城、技能释放、左键普攻造成伤害、投降 → 失败结算 → 返回大厅、`debugWin('blue')` → 胜利结算 → 再来一局 → 暂停返回大厅 → 大厅再次开局（复用渲染器）；并断言 **0 pageerror / 0 console.error**。测试细节与手工验收清单见 [测试文档](./docs/design/testing.md)。
+E2E 覆盖：菜单 / 图鉴 / 玩法说明 / 设置开关、选人（妲己 + 实时阵容 + 3D 预览挂载）、开局 10 英雄/18 塔/10 野怪/2 水晶、加载遮罩显示并在对局就绪后隐藏、商店购买、暂停/恢复、Tab 计分板、WASD 移动、右键移动、回城、技能释放、左键普攻造成伤害、投降 → 失败结算 → 返回大厅、`debugWin('blue')` → 胜利结算 → 再来一局 → 暂停返回大厅 → 大厅再次开局（复用渲染器）；v1.1.0 起还断言各屏图标 SVG 和 10 张头像加载；并断言 **0 pageerror / 0 console.error**。测试细节与手工验收清单见 [测试文档](./docs/design/testing.md)。
 
 **GPU 测试路径**：`npm run test:e2e:gpu` 使用 [`playwright.gpu.config.ts`](./playwright.gpu.config.ts)，以 ANGLE（Windows 为 D3D11）调用本机 GPU 跑同一套用例，并读取 `WEBGL_debug_renderer_info` 断言不是 SwiftShader/llvmpipe；日志会打印实际渲染器。GitHub 托管的 CI runner 没有 GPU，因此默认 `npx playwright test` 仍固定 SwiftShader 验证软件回退路径，CI 保持全绿。
 
@@ -241,14 +243,22 @@ E2E 覆盖：菜单 / 图鉴 / 玩法说明 / 设置开关、选人（妲己 + �
 │  │  ├─ audio.ts             # Web Audio 合成音效与音乐
 │  │  └─ input.ts             # 键鼠输入
 │  ├─ ui/                     # 纯 DOM/CSS UI（menu、heroSelect、hud、hudShop、hudScoreboard、postgame…）
+│  │  ├─ art.ts               # 头像/徽章渲染入口、原创线性图标、印章、纹样
+│  │  ├─ gameIcons.ts         # 10 组 / 115 个 Game Icons 强类型映射 + gameIconSvg()
+│  │  └─ gameIcons.generated.ts # 自动生成的内联 SVG 数据（勿手改）
+│  ├─ assets/heroes/          # 10 张 256×256 透明 WebP 英雄头像（3D 模型渲染）
 │  └─ styles/                 # 9 个 CSS（主题、菜单、选人、HUD、叠层、结算等）
 ├─ tests/
 │  ├─ unit/                   # Vitest：sim / ai / data / lineup（93 项）
 │  └─ e2e/game.spec.ts        # Playwright：2 个端到端用例
-├─ scripts/                   # 截图、在线验证、smoke、性能基准等辅助脚本
+├─ scripts/                   # 截图、在线验证、smoke、性能基准、图标拉取、头像棚拍
+│  ├─ game-icons/             # 图标选择清单 selection.json + 作者目录 authors.json
+│  ├─ fetch-game-icons.mjs    # 拉取/校验/生成图标数据与 docs/icon-credits.md
+│  └─ render-hero-portraits.mjs # 3D 模型头像渲染 + 接触表
 ├─ docs/
 │  ├─ design/                 # 架构 / 玩法 / 美术 / 平衡 / 测试 / 部署 / 路线图（本套设计文档）
 │  ├─ research/               # 官方玩法、地图、英雄、参考链接、开源许可研究
+│  ├─ icon-credits.md         # Game Icons 逐项署名（自动生成）
 │  └─ screenshots/            # README 与文档使用的 8 张截图
 ├─ public/favicon.svg
 ├─ .github/workflows/         # ci.yml（门禁）、deploy.yml（Pages）
@@ -258,7 +268,7 @@ E2E 覆盖：菜单 / 图鉴 / 玩法说明 / 设置开关、选人（妲己 + �
 └─ package.json
 ```
 
-核心源码约 6.43 万行（`src/` 下 85 个 TS 文件 53,942 行 + 9 个 CSS 10,314 行，含注释与数据；`tests/` 另有 3,009 行）；其中模拟层约 1.18 万行、渲染层约 3.15 万行、UI 约 0.64 万行、数据约 0.27 万行。
+核心源码约 6.6 万行（`src/` 下 88 个 TS 文件 55,495 行（含 742 行自动生成的图标数据）+ 9 个 CSS 10,545 行，含注释与数据；`tests/` 另有 3,109 行）；其中模拟层约 1.18 万行、渲染层约 3.15 万行、UI 约 0.65 万行、数据约 0.27 万行。
 
 ---
 
@@ -276,6 +286,7 @@ E2E 覆盖：菜单 / 图鉴 / 玩法说明 / 设置开关、选人（妲己 + �
 | [部署运维](./docs/design/deployment.md) | GitHub Actions/Pages、本地运行、构建产物、故障排查 |
 | [路线图](./docs/design/roadmap.md) | 已完成、已知限制、后续扩展（召唤师技能、迷雾、联机等） |
 | [资料研究](./docs/research/README.md) | 官方玩法 / 地图 / 英雄 / 参考链接 / 开源许可研究（原型对照，非最终实现口径） |
+| [图标署名](./docs/icon-credits.md) | Game Icons（CC BY 3.0）逐项署名：8 位作者、115 个图标的用途与来源页 |
 | [贡献指南](./CONTRIBUTING.md) | 本地开发、目录约定、提交前检查、内容与版权 |
 
 > **口径说明**：`docs/research/**` 是项目早期的官方原型研究与设计基线记录（部分描述如“倒计时阶段”“AI 不做全图透视”为早期设想）；`docs/design/**` 与根 README 记录**当前代码的真实实现**。若三者不一致，以 `src/game/data/**` 与 `src/game/sim/**` 为准。
@@ -290,12 +301,12 @@ E2E 覆盖：菜单 / 图鉴 / 玩法说明 / 设置开关、选人（妲己 + �
 - **启动与重开**：进入对局先显示加载遮罩并分阶段构建场景；首局冷编译 + 全图实体预热在 RTX 3070 上约 **10–12 秒**，期间有进度与动画，不再无反馈冻结；随后世界、几何缓存、着色器程序与预热模型停留复用，**再来一局/返回大厅再开约 2 秒**（原来每次重建场景约 8 秒）。
 - **移动区域卡顿优化（v1.0.2）**：此前预编译只覆盖出生点附近；玩家首次走到河道/红方基地/野区时，红方英雄、防御塔、野怪与 Boss 才首次编译着色器并上传几何/纹理，实测出现 **267–612ms 卡死**。现在加载时把全部 40 个实体视图（10 英雄 + 18 塔 + 2 水晶 + 10 野怪）强制预热后再恢复可见性/裁剪；4K 画布瞬移遍历全图实测 **60.2 fps**、首帧后无 >40ms 长帧（修复前同测试 45.9 fps、最长 612ms）。
 - **首波卡顿优化**：预热阶段创建并保留隐藏的小兵与投射物/区域材质样本，覆盖首波与首次技能所需材质；首波卡顿从实测 **0:10 约 783ms + 0:20 约 200ms** 降至单次 **约 50–83ms**；同时把「全军出击」等公告横幅的动画从 `filter: blur` / `letter-spacing` 改为仅 `transform/opacity`（避免首次出现时整屏重绘卡顿）。
-- **GPU 实测（RTX 3070 · ANGLE D3D11）**：1440×900 极致在空闲环境复测 **59.2–59.6 fps**（p95 16.7–16.8ms、模拟速度 1.00×；此前测得 55.5 fps）；1080p 极致 56.5 fps、1440×900@2× 像素比 56.4 fps（前次实测）；均衡/流畅 55.8/57.5 fps（前次）。同机若有视频渲染、编译、远程桌面或其它 3D 任务抢占 GPU/CPU，帧率会明显下降（诊断中同机其它任务曾把平均帧率压到约 27 fps、重度占用时更低），卡顿时请先检查后台负载。运行 `npm run bench:gpu`（自动加 `?autoQuality=0` 固定档位）；`--quality=low|medium|high` 切换档位，`BENCH_DPR=2` 测高 DPI。
-- **GPU E2E**：`npm run test:e2e:gpu` 在 RTX 3070 上 **2 / 2 通过**，测试内断言 WebGL 为 NVIDIA D3D11 硬件渲染；用例现已覆盖加载遮罩、休息室重开与大厅再次开局；最近空闲测得 26.9s + 14.5s（约 41 秒），冷编译或并发负载下 1–2 分钟。CI 的托管 runner 无 GPU，仍以 SwiftShader 验证回退路径。
+- **GPU 实测（RTX 3070 · ANGLE D3D11）**：1440×900 极致在空闲环境复测 **59.2–59.6 fps**（p95 16.7–16.8ms、模拟速度 1.00×；此前测得 55.5 fps）；v1.1.0 接入图标/头像后同条件复测 **59.91 fps / 16.7ms / 1.00×**（整帧 1,231 draw calls / 1,462,442 三角）。1080p 极致 56.5 fps、1440×900@2× 像素比 56.4 fps（前次实测）；均衡/流畅 55.8/57.5 fps（前次）。同机若有视频渲染、编译、远程桌面或其它 3D 任务抢占 GPU/CPU，帧率会明显下降（诊断中同机其它任务曾把平均帧率压到约 27 fps、重度占用时更低），卡顿时请先检查后台负载。运行 `npm run bench:gpu`（自动加 `?autoQuality=0` 固定档位）；`--quality=low|medium|high` 切换档位，`BENCH_DPR=2` 测高 DPI。
+- **GPU E2E**：`npm run test:e2e:gpu` 在 RTX 3070 上 **2 / 2 通过**，测试内断言 WebGL 为 NVIDIA D3D11 硬件渲染；用例覆盖加载遮罩、休息室重开、大厅再次开局，以及图标 SVG 与头像加载；最近空闲测得 30.7s + 14.2s（约 45 秒），冷编译或并发负载下 1–2 分钟。CI 的托管 runner 无 GPU，仍以 SwiftShader 验证回退路径。
 - **自适应画质**：开局 5 秒后若连续约 1.5 秒平均 FPS < 35，自动按「极致 → 均衡 → 流畅」降一档并提示；在设置中手动改回后本局不再自动调整（避免反复横跳），`?autoQuality=0` 可完全关闭。阈值与实现见 [testing.md](./docs/design/testing.md)。
 - **软件渲染 A/B**：`node scripts/benchmark.mjs`（1440×900、SwiftShader、low）实测：优化前 1.66 fps / 帧耗时 602ms / 模拟速度 0.44×；优化后 **2.7–2.9 fps / 345–365ms / 0.92–0.94×**（帧耗时约 -40%～-43%，模拟速度约翻倍）。软件渲染仅用于回退验证与 A/B 参考，不代表真实 GPU 性能。
 - **渲染统计**：全场景含 10 英雄（每位 1.7–2.6 万三角）、6 类野怪、3 级塔 ×2、4 类小兵 ×2、2 水晶与地形/植被；实例化批量绘制（草/花/碎石/树等）。整帧多 pass 实测：极致约 1,246–1,258 draw calls / 147 万三角（含 2048 阴影与 Bloom），流畅约 661–666 calls / 51 万三角；可用 `getAppState().fps`、`loop`、DevTools 与 `scripts/benchmark.mjs` 观测。
-- **构建体积**：约 1.8 MB（gzip 后 JS 约 452 kB + CSS 约 35 kB）；无 sourcemap；`three` 单独分包。
+- **构建体积**：约 2.05 MB（`three` 619.96 kB / gzip 154.09 kB、应用 JS 1,174.54 kB / gzip 374.41 kB、CSS 190.78 kB / gzip 34.98 kB、头像 WebP 162.1 kB；JS+CSS gzip 合计约 563 kB）；无 sourcemap；`three` 单独分包。图标内联使应用 JS 增加约 166 kB（gzip +76.7 kB），10 张头像另计 162.1 kB；两者只影响首次下载与界面渲染，不进每帧 3D 管线。
 
 ---
 
@@ -309,7 +320,7 @@ E2E 覆盖：菜单 / 图鉴 / 玩法说明 / 设置开关、选人（妲己 + �
 | 移动端未适配 | 桌面键鼠优先，触控与手柄未实现。 |
 | AI 近似 | 会分路、补刀、刷野、控龙、团战与推进，但偶有近似操作（如刺客走位不够绕地形、团战判断基于启发式）。 |
 | 简化系统 | 装备无合成树、铭文为 5 套预设、无 Ban/Pick / 排位 / 赛季 / 回放；英雄 4 主动为原创改编（官方多数为 3 主动）。 |
-| 名称与 IP | 英雄名、技能名、地图名沿用《王者荣耀》原型，仅作非官方同人学习用途；美术与代码为原创。 |
+| 名称与 IP | 英雄名、技能名、地图名沿用《王者荣耀》原型，仅作非官方同人学习用途；代码、3D 模型与程序化美术为原创，UI 图标来自 Game Icons（CC BY 3.0）并署名。 |
 | 浏览器与 GPU 覆盖 | 自动化仅覆盖 Chromium；GPU 实测仅在 RTX 3070（ANGLE D3D11）完成，Safari / Firefox、集显与移动端未做系统性能认证。 |
 | 共享/远程环境 | 帧率对同机后台 GPU/CPU 任务与远程桌面串流敏感；自动降档只看本机 FPS，无法区分是游戏负载还是远程/抢占造成，且会写入设置持久化（可手动改回或 `?autoQuality=0` 关闭）。 |
 | 首次加载 | 首次进入对局需编译并预热全图着色器/材质（约 10–12 秒）；这期间显示加载遮罩而非卡死，之后重开与再次进入复用缓存（约 2 秒）。 |
@@ -333,7 +344,9 @@ E2E 覆盖：菜单 / 图鉴 / 玩法说明 / 设置开关、选人（妲己 + �
 
 - **代码许可**：本项目代码以 **MIT License** 发布，见 [LICENSE](./LICENSE)。
 - **运行时依赖**：仅 `three.js`（MIT）；开发与测试依赖（Vite、TypeScript、Vitest、Playwright、ESLint 等）见 [THIRD_PARTY_NOTICES.md](./THIRD_PARTY_NOTICES.md) 与 `package-lock.json`。
-- **美术与音频**：所有 3D 模型、贴图、UI 图形、特效、音效与音乐均由本仓库代码程序化生成（Three.js 几何/材质、Canvas 纹理、Web Audio 合成），**不包含**第三方或官方美术/音频素材；UI 使用系统字体。
+- **UI 图标与头像**：界面中 115 个图标来自 [Game Icons](https://game-icons.net)（CC BY 3.0，8 位作者），以 `currentColor` 内联 SVG 重新着色/缩放；完整署名见 [docs/icon-credits.md](./docs/icon-credits.md)。10 张英雄头像由本项目 3D 模型渲染生成，属于项目原创美术。
+- **其余美术与音频**：除上述 UI 图标外，所有 3D 模型、贴图、特效、音效与音乐均由本仓库代码程序化生成（Three.js 几何/材质、Canvas 纹理、Web Audio 合成），**不包含**第三方或官方模型/贴图/音频素材；UI 使用系统字体。
+- **第三方署名义务**：使用或再分发本项目时，请保留 [THIRD_PARTY_NOTICES.md](./THIRD_PARTY_NOTICES.md) 与 [docs/icon-credits.md](./docs/icon-credits.md) 中的 Game Icons 署名与 CC BY 3.0 许可说明。
 - **非官方声明**：本项目与腾讯公司、天美工作室群及《王者荣耀》官方没有任何关联，也未获其授权或认可。“王者荣耀”“王者峡谷”及部分英雄名称、技能名称、地图与玩法概念源自《王者荣耀》，其知识产权归原权利人所有；本项目仅用于学习、研究与交流，不用于商业发行。如权利人认为名称或引用方式不妥，请联系仓库维护者调整或下架。
 - 外部研究资料链接见 [docs/research/references.md](./docs/research/references.md)，其内容与许可归各自权利人所有。
 
@@ -342,15 +355,16 @@ E2E 覆盖：菜单 / 图鉴 / 玩法说明 / 设置开关、选人（妲己 + �
 ## 🙏 致谢
 
 - [Three.js](https://threejs.org/) — WebGL 渲染、后处理与动画基础（MIT）
+- [Game Icons](https://game-icons.net) 的 Lorc、Delapouite、Skoll、Carl Olsen、Sbed、Willdabeast、Zeromancer、Caro Asercion — 界面图标（CC BY 3.0 / CC0；见 [icon-credits.md](./docs/icon-credits.md)）
 - [Vite](https://vite.dev/)、[TypeScript](https://www.typescriptlang.org/)、[Vitest](https://vitest.dev/)、[Playwright](https://playwright.dev/) — 构建、类型、单测与端到端测试
 - [ESLint](https://eslint.org/)、[typescript-eslint](https://typescript-eslint.io/) — 代码质量
 - GitHub Actions / GitHub Pages — CI 与静态托管
-- 《王者荣耀》及其英雄、地图与玩法设计带来的原型启发；本项目所有代码、美术、音频与文案均为原创实现
+- 《王者荣耀》及其英雄、地图与玩法设计带来的原型启发；除 Game Icons 图标外，本项目代码、3D 模型、程序化美术、音频与文案均为原创实现
 
 ---
 
 <p align="center">
-  <b>王者峡谷 · 重燃</b> · HONOR ARENA: REFORGED · v1.0.2<br/>
+  <b>王者峡谷 · 重燃</b> · HONOR ARENA: REFORGED · v1.1.0<br/>
   执刃入峡谷，以荣耀之名，重燃这一局。<br/>
-  <sub>非官方同人作品 · 与腾讯及《王者荣耀》官方无关 · 原创代码与美术 · 仅供学习交流</sub>
+  <sub>非官方同人作品 · 与腾讯及《王者荣耀》官方无关 · 原创代码与程序化美术 · 图标 Game Icons (CC BY 3.0) · 仅供学习交流</sub>
 </p>

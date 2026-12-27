@@ -11,9 +11,9 @@ import {
   BASE_WALL_RADIUS,
   TOWER_DEFS,
 } from '../game/data/map';
-import { HEROES } from '../game/data/heroes';
 import type { MinimapUnit, Team, TowerSnapshot } from '../game/sim/types';
 import type { MinimapData, MinimapDataObject, MinimapViewport } from './types';
+import { HERO_PORTRAITS } from './art';
 
 interface NormalizedMinimap {
   units: MinimapUnit[];
@@ -58,6 +58,7 @@ export class MinimapRenderer {
   private viewport: MinimapViewport | undefined;
   private playerId = 0;
   private playerTeam: Team = 'blue';
+  private readonly portraits = new Map<string, HTMLImageElement>();
   private running = false;
   private raf = 0;
   private lastDraw = 0;
@@ -67,6 +68,12 @@ export class MinimapRenderer {
     this.ctx = canvas.getContext('2d');
     this.base = document.createElement('canvas');
     this.baseCtx = this.base.getContext('2d');
+    for (const [heroId, src] of Object.entries(HERO_PORTRAITS)) {
+      const img = new Image();
+      img.decoding = 'async';
+      img.src = src;
+      this.portraits.set(heroId, img);
+    }
     if (typeof ResizeObserver !== 'undefined') {
       this.ro = new ResizeObserver(() => {
         this.resize();
@@ -507,7 +514,7 @@ export class MinimapRenderer {
       const color = h.team === 'red' ? '#ff6262' : '#4f9bff';
       const light = h.team === 'red' ? '#ffd0c4' : '#d6efff';
       const isAlly = h.team === this.playerTeam;
-      const r = (isPlayer ? 5.6 : 4.5) * scale;
+      const r = (isPlayer ? 6.6 : 5.2) * scale;
 
       if (isPlayer) {
         const pr = r + 2.6 + pulse * 2.2;
@@ -537,14 +544,17 @@ export class MinimapRenderer {
       ctx.strokeStyle = isPlayer ? '#ffe7a8' : light;
       ctx.lineWidth = isPlayer ? 1.8 : 1.2;
       ctx.stroke();
-      // glyph
-      const heroDef = h.heroId ? HEROES[h.heroId] : undefined;
-      if (heroDef) {
-        ctx.fillStyle = '#081019';
-        ctx.font = `700 ${Math.round((isPlayer ? 9 : 7.6) * scale)}px "KaiTi","STKaiti","Microsoft YaHei",serif`;
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillText(heroDef.glyph, x, y + 0.6);
+      // hero portrait inside the team ring
+      const portrait = h.heroId ? this.portraits.get(h.heroId) : undefined;
+      if (portrait && portrait.complete && portrait.naturalWidth > 0) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(x, y, r * 0.86, 0, Math.PI * 2);
+        ctx.clip();
+        ctx.imageSmoothingQuality = 'high';
+        const size = r * 2.2;
+        ctx.drawImage(portrait, x - size / 2, y - size / 2 - r * 0.08, size, size);
+        ctx.restore();
       }
       if (isPlayer) {
         ctx.fillStyle = '#fff3cf';

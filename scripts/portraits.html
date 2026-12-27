@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>王者峡谷 · 重燃 — Hero Portrait Render Harness</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='4' fill='%23142033'/%3E%3C/svg%3E" />
+    <style>
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+        background: transparent;
+        overflow: hidden;
+      }
+      canvas {
+        display: block;
+      }
+    </style>
+  </head>
+  <body>
+    <!-- Off-screen WebGL surface used by scripts/portraits.js (driven by render-hero-portraits.mjs). -->
+    <canvas id="portrait-gl" width="1024" height="1024"></canvas>
+    <script type="module" src="./portraits.js"></script>
+  </body>
+</html>

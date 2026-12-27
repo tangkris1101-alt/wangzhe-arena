@@ -12,12 +12,13 @@ import {
   cornerOrbs,
   difficultyPips,
   heroAva,
+  heroCrest,
   heroStatBarsHtml,
   icon,
   itemEmblem,
   roleChip,
   roleGlyph,
-  seal,
+  sealIcon,
   skillEmblem,
   passiveEmblem,
 } from './art';
@@ -93,7 +94,7 @@ export class HeroSelectScreen {
           <h2 class="hs-heading__title">选择英雄<span>·</span>备战峡谷</h2>
         </div>
         <div class="hs-top__right">
-          <span class="hs-top__meta">${seal('选', 'seal--xs seal--gold')} 10 位英雄 · 实时阵容</span>
+          <span class="hs-top__meta">${sealIcon('users', 'seal--xs seal--gold')} 10 位英雄 · 实时阵容</span>
           <button type="button" class="icon-btn" data-hs="settings" aria-label="打开设置" data-tip="设置">${ICONS.gear}</button>
         </div>
       </header>
@@ -171,7 +172,7 @@ export class HeroSelectScreen {
           </div>
 
           <button type="button" class="hs-start" data-hs="start">
-            <span class="hs-start__seal">${seal('战', 'seal--gold')}</span>
+            <span class="hs-start__seal">${sealIcon('play', 'seal--gold')}</span>
             <span class="hs-start__txt"><b>开始对局</b><em id="hs-start-summary">—</em></span>
             <span class="hs-start__chev">${ICONS.chevronRight}</span>
           </button>
@@ -181,7 +182,7 @@ export class HeroSelectScreen {
       <footer class="hs-foot">
         <span>${icon('sword')} 技能键位：Q / E / R / F · 自动升级可在设置中调整</span>
         <span class="hs-foot__dot"></span>
-        <span>v${this.host.options.version ?? GAME_VERSION} · 非官方同人作品 · 原创代码与美术</span>
+        <span>v${this.host.options.version ?? GAME_VERSION} · 非官方同人作品 · 原创代码与程序化美术 · 图标 Game Icons (CC BY 3.0)</span>
       </footer>
     `;
 
@@ -368,8 +369,7 @@ export class HeroSelectScreen {
       <div class="hs-holo__ring hs-holo__ring--outer"></div>
       <div class="hs-holo__ring hs-holo__ring--mid"></div>
       <div class="hs-holo__ring hs-holo__ring--inner"></div>
-      <div class="hs-holo__glyph-outline" aria-hidden="true">${hero.glyph}</div>
-      <div class="hs-holo__glyph" aria-hidden="true">${hero.glyph}</div>
+      <div class="hs-holo__glyph" aria-hidden="true">${heroCrest(hero.id)}</div>
       <div class="hs-holo__floor"></div>
       <span class="hs-holo__mote hs-holo__mote--1"></span>
       <span class="hs-holo__mote hs-holo__mote--2"></span>
@@ -486,7 +486,7 @@ export class HeroSelectScreen {
       return `<button type="button" class="lane-chip ${active ? 'is-active' : ''}" style="--rc:${info.color}" data-hs-role="${r}" aria-pressed="${active}">
         ${roleGlyph(r, 'lane-chip__glyph')}
         <span class="lane-chip__name">${info.name}</span>
-        ${recommended ? '<span class="lane-chip__reco">荐</span>' : ''}
+        ${recommended ? `<span class="lane-chip__reco" aria-label="推荐分路">${ICONS.spark}</span>` : ''}
       </button>`;
     }).join('');
     const roleInfo = ROLE_INFO[this.role];

@@ -198,12 +198,37 @@
   width: 30px;
   height: 30px;
   border-radius: 8px;
-  font-family: var(--font-display);
-  font-size: 16px;
-  font-weight: 700;
   color: var(--gold-hi);
   background: linear-gradient(150deg, rgba(232, 196, 119, 0.24), rgba(80, 52, 18, 0.4));
   border: 1px solid rgba(232, 196, 119, 0.4);
+}
+
+.dsh-ui-root .set-section__glyph .gico {
+  width: 18px;
+  height: 18px;
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.45));
+}
+
+.dsh-ui-root .set-credits {
+  margin-top: 13px;
+  padding: 9px 11px;
+  border-top: 1px dashed rgba(232, 196, 119, 0.18);
+  font-size: 10.5px;
+  line-height: 1.65;
+  color: var(--dim);
+}
+
+.dsh-ui-root .set-credits b {
+  margin-right: 5px;
+  color: var(--gold);
+  font-weight: 600;
+  letter-spacing: 0.06em;
+}
+
+.dsh-ui-root .set-credits a {
+  color: var(--gold-hi);
+  text-decoration: underline;
+  text-underline-offset: 2px;
 }
 
 .dsh-ui-root .set-section__head h3 {
@@ -479,13 +504,12 @@
   place-items: center;
   width: 28px;
   height: 28px;
-  border-radius: 50%;
-  font-family: var(--font-display);
-  font-size: 14px;
-  font-weight: 700;
-  color: #fff8ea;
-  background: radial-gradient(circle at 32% 26%, color-mix(in srgb, var(--hc) 88%, #ffffff 8%), color-mix(in srgb, var(--hc) 62%, #0a1220) 50%, #070d17 100%);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.22);
+  line-height: 0;
+}
+
+.dsh-ui-root .codex-rail__ava .ava {
+  width: 100%;
+  height: 100%;
 }
 
 .dsh-ui-root .codex-rail__name {
@@ -544,10 +568,6 @@
   z-index: 1;
   flex: none;
   line-height: 0;
-}
-
-.dsh-ui-root .codex-hero__glyphbg {
-  display: none;
 }
 
 .dsh-ui-root .codex-hero__head {
@@ -980,12 +1000,15 @@
   width: 27px;
   height: 27px;
   border-radius: 7px;
-  font-family: var(--font-display);
-  font-size: 14px;
-  font-weight: 700;
   color: color-mix(in srgb, var(--ec) 68%, #ffffff);
   background: color-mix(in srgb, var(--ec) 16%, rgba(6, 14, 26, 0.6));
   border: 1px solid color-mix(in srgb, var(--ec) 45%, transparent);
+}
+
+.dsh-ui-root .guide-card__glyph .gico {
+  width: 17px;
+  height: 17px;
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.4));
 }
 
 .dsh-ui-root .guide-card__head h4 {
@@ -1715,12 +1738,14 @@
   width: 24px;
   height: 24px;
   border-radius: 6px;
-  font-family: var(--font-display);
-  font-size: 12px;
-  font-weight: 700;
   color: var(--gold-hi);
   background: rgba(232, 196, 119, 0.12);
   border: 1px solid rgba(232, 196, 119, 0.26);
+}
+
+.dsh-ui-root .shop-tab__glyph .gico {
+  width: 15px;
+  height: 15px;
 }
 
 .dsh-ui-root .shop-tab__label {
@@ -2972,6 +2997,10 @@
     height: 32px;
     font-size: 17px;
   }
+  .dsh-ui-root .guide-card__glyph .gico {
+    width: 20px;
+    height: 20px;
+  }
   .dsh-ui-root .guide-card__head {
     gap: 9px;
     margin-bottom: 5px;
@@ -3122,6 +3151,10 @@
     width: 28px;
     height: 28px;
     font-size: 14px;
+  }
+  .dsh-ui-root .shop-tab__glyph .gico {
+    width: 17px;
+    height: 17px;
   }
   .dsh-ui-root .owned-row__info b {
     font-size: 13px;

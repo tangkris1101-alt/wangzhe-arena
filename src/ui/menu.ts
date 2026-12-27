@@ -1,5 +1,5 @@
 import { DIFFICULTY_INFO, GAME_SUBTITLE, GAME_TITLE, GAME_VERSION } from '../game/data/constants';
-import { ICONS, cloudSvg, icon, ornament, scaleWaveSvg, seal } from './art';
+import { ICONS, cloudSvg, icon, ornament, scaleWaveSvg, seal, sealIcon } from './art';
 import type { UIHost } from './types';
 import { ParticleField } from './particles';
 
@@ -70,7 +70,7 @@ export class MenuScreen {
 
           <nav class="menu-actions menu-anim" style="--i:4" aria-label="主菜单操作">
             <button type="button" class="menu-start" data-menu="start">
-              <span class="menu-start__emblem">${seal('战', 'seal--gold')}</span>
+              <span class="menu-start__emblem">${sealIcon('play', 'seal--gold')}</span>
               <span class="menu-start__txt">
                 <b>开始对局</b>
                 <em>START MATCH · 5V5</em>
@@ -80,17 +80,17 @@ export class MenuScreen {
 
             <div class="menu-links">
               <button type="button" class="menu-link" data-menu="codex">
-                <span class="menu-link__emblem" style="--ec:#6fe6ff">鉴</span>
+                <span class="menu-link__emblem" style="--ec:#6fe6ff">${ICONS.book}</span>
                 <span class="menu-link__txt"><b>英雄图鉴</b><em>HERO CODEX</em></span>
                 <span class="menu-link__chev">${ICONS.chevronRight}</span>
               </button>
               <button type="button" class="menu-link" data-menu="guide">
-                <span class="menu-link__emblem" style="--ec:#e8c477">卷</span>
+                <span class="menu-link__emblem" style="--ec:#e8c477">${ICONS.compass}</span>
                 <span class="menu-link__txt"><b>玩法说明</b><em>HOW TO PLAY</em></span>
                 <span class="menu-link__chev">${ICONS.chevronRight}</span>
               </button>
               <button type="button" class="menu-link" data-menu="settings">
-                <span class="menu-link__emblem" style="--ec:#b18cff">设</span>
+                <span class="menu-link__emblem" style="--ec:#b18cff">${ICONS.gear}</span>
                 <span class="menu-link__txt"><b>设置</b><em>SETTINGS</em></span>
                 <span class="menu-link__chev">${ICONS.chevronRight}</span>
               </button>
@@ -119,7 +119,7 @@ export class MenuScreen {
         <i></i>
         <span>非官方同人作品 · 与腾讯及《王者荣耀》官方无关</span>
         <i></i>
-        <span>原创代码与美术 · 仅供学习交流</span>
+        <span>原创代码与程序化美术 · 图标 Game Icons (CC BY 3.0) · 仅供学习交流</span>
       </footer>
     `;
 

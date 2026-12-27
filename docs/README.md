@@ -1,7 +1,7 @@
 # 文档中心 · Documentation
 
 > **项目**：王者峡谷 · 重燃（Honor Arena: Reforged）  
-> **版本**：v1.0.2（2026-12-27）  
+> **版本**：v1.1.0（2026-12-27）  
 > **仓库**：[github.com/tangkris1101-alt/wangzhe-arena](https://github.com/tangkris1101-alt/wangzhe-arena)  
 > **在线试玩**：[tangkris1101-alt.github.io/wangzhe-arena](https://tangkris1101-alt.github.io/wangzhe-arena/)
 
@@ -15,6 +15,7 @@
 | 了解怎么玩、规则与数值 | [玩法设计](./design/game-design.md) · [数值平衡](./design/balance.md) |
 | 了解代码架构与扩展方式 | [架构设计](./design/architecture.md) · [UI 层 README](../src/ui/README.md) · [模拟层 README](../src/game/sim/README.md) |
 | 了解美术/模型/特效/音频 | [美术方向](./design/art-direction.md) · [交付截图](./screenshots/) |
+| 查看图标来源与逐项署名 | [图标署名清单](./icon-credits.md) · [美术方向 §8](./design/art-direction.md#8-界面视觉) |
 | 跑测试、CI、验收 | [测试与验收](./design/testing.md) · [贡献指南](../CONTRIBUTING.md) |
 | 部署、排障、线上状态 | [部署运维](./design/deployment.md) |
 | 后续计划与已知限制 | [路线图](./design/roadmap.md) |
@@ -39,11 +40,12 @@
 |---|---|
 | [architecture.md](./design/architecture.md) | 技术栈、模块边界、Mermaid/ASCII 数据流、模拟层、AI、渲染/VFX、UI 暂停语义、WebAudio、调试 API、扩展指南、性能与技术债 |
 | [game-design.md](./design/game-design.md) | 设计目标、对局生命周期、地图/时间轴、兵线/塔/水晶/野区/Boss、经济/成长、10 英雄、操作、界面、AI、胜负与设计边界 |
-| [art-direction.md](./design/art-direction.md) | 视觉定位/色板、渲染栈、10 英雄/6 野怪/3 级塔/4 类小兵/水晶/场景、VFX/后处理、UI、音频、画质分级与性能、截图说明 |
+| [art-direction.md](./design/art-direction.md) | 视觉定位/色板、渲染栈、10 英雄/6 野怪/3 级塔/4 类小兵/水晶/场景、VFX/后处理、UI 图标与英雄头像、音频、画质分级与性能、截图说明 |
 | [balance.md](./design/balance.md) | 战斗公式/上限、英雄基线/成长、技能规律与连招、24 件装备、铭文、经济/塔/野区、AI 节奏观察、已知偏差、调参清单 |
-| [testing.md](./design/testing.md) | 测试策略、93 项单测明细、2 项 E2E 步骤、GPU E2E/基准实测、加载/重开与首波优化、自适应画质、CI 工作流、手工验收清单、测试债 |
+| [testing.md](./design/testing.md) | 测试策略、93 项单测明细、2 项 E2E 步骤、GPU E2E/基准实测、加载/重开与首波优化、图标/头像验收（§6.5）、自适应画质、CI 工作流、手工验收清单、测试债 |
 | [deployment.md](./design/deployment.md) | 线上状态、CI/Pages 架构、本地命令/URL 参数、构建产物、Pages 配置/发布/回滚、上线检查、验证、排障、隐私 |
 | [roadmap.md](./design/roadmap.md) | 已完成、已知限制、P1/P2/P3 路线、性能与测试后续、发布检查清单、参与方式 |
+| [icon-credits.md](./icon-credits.md) | Game Icons（CC BY 3.0）逐项署名：8 位作者、115 个图标的用途与来源页 |
 
 ---
 
@@ -62,7 +64,7 @@
 
 ## 5. 交付截图（`docs/screenshots/`）
 
-截图由 `scripts/capture-screenshots.mjs` 在 1440×900、`?quality=high` 下从最终生产构建自动拍摄。
+截图由 `scripts/capture-screenshots.mjs` 在 1440×900、`?quality=high&autoQuality=0` 下从最终生产构建自动拍摄；v1.1.0 起全部界面使用 SVG 图标与 3D 模型渲染头像。
 
 | 文件 | 内容 |
 |---|---|
@@ -84,12 +86,13 @@
 | `npm run lint` | 通过（0 errors；非阻断 warning） |
 | `npm run typecheck` | 通过（strict） |
 | `npm run test` | 93 / 93 通过（sim 67、AI 12、data 10、lineup 4） |
-| `npm run build` | 通过（Vite 8 / TS 6 / Three 0.188） |
-| `npx playwright test` | 2 / 2 通过（约 2–4 分钟；最近本地 2.6 分钟，含加载/重开/大厅再开局） |
-| `npm run test:e2e:gpu` | 2 / 2 通过（RTX 3070 · ANGLE D3D11；最近 26.9s + 14.5s；含加载遮罩、重开与大厅再开局，断言硬件 WebGL） |
+| `npm run build` | 通过（Vite 8 / TS 6 / Three 0.188）；117 模块、约 2.05 MB（含 10 张头像 WebP 162.1 KB） |
+| `npx playwright test` | 2 / 2 通过（约 3 分钟；最近本地 1.8m + 1.2m，含加载/重开/大厅再开局与图标/头像断言） |
+| `npm run test:e2e:gpu` | 2 / 2 通过（RTX 3070 · ANGLE D3D11；最近 30.7s + 14.2s；含加载遮罩、重开与大厅再开局、图标/头像断言，断言硬件 WebGL） |
+| 图标 / 头像 | 115/115 Game Icons（8 位作者）+ 10/10 头像；关键界面无文字占位；E2E 断言 SVG/图片加载；见 [testing.md §6.5](./design/testing.md#65-图标与头像体系验收v110) |
 | GitHub Actions CI | 全绿（[CI 工作流](https://github.com/tangkris1101-alt/wangzhe-arena/actions/workflows/ci.yml)） |
 | GitHub Pages | 已上线并通过 `scripts/verify-online.mjs` 验证 |
-| GPU 高画质基准 | RTX 3070：1440×900 极致空闲复测 59.2–59.6 fps（p95 16.7–16.8ms）；1080p 极致 56.5 fps（前次）；模拟速度 1.00× |
+| GPU 高画质基准 | RTX 3070：1440×900 极致空闲复测 59.2–59.6 fps（p95 16.7–16.8ms）；v1.1.0 图标/头像集成后复测 59.91 fps / 16.7ms / 1.00×；1080p 极致 56.5 fps（前次） |
 | 启动/重开性能 | 首局冷编译 + 全图实体预热（含加载遮罩）约 10–12 秒；复用渲染器后重开/大厅再开约 2 秒；首波卡顿 783ms → 约 50–83ms |
 | 跨区域移动 | 4K 画布瞬移遍历全图 60.2 fps，修复前 45.9 fps / 最长 612ms；修复后首帧外无 >40ms 长帧 |
 | 低画质性能基准 | SwiftShader 1.66 → 2.74–2.9 fps（帧耗时 602 → 345–365ms，模拟速度 0.44×→0.92–0.94×） |
@@ -104,6 +107,7 @@
 - 改数值先改 `src/game/data/**`，再同步 `docs/design/balance.md`、`docs/design/game-design.md`、`docs/research/heroes.md` 与 README 中涉及的数字。
 - 改控制/键位需同步 `src/game/input.ts`、`src/ui/hud.ts` 的 `DEFAULT_KEY_HINTS`、`docs/design/game-design.md` 操作表与 README 操作表。
 - 改 UI/场景/模型后重拍 `docs/screenshots/` 并更新 `art-direction.md` 的截图说明。
+- 改图标/头像：更新 `scripts/game-icons/selection.json` 与 `src/ui/gameIcons.ts`，运行 `node scripts/fetch-game-icons.mjs` 生成 `gameIcons.generated.ts` + `docs/icon-credits.md`；重拍头像用 `node scripts/render-hero-portraits.mjs`；保持 E2E 断言与 THIRD_PARTY_NOTICES 同步。
 - 改脚本/CI/部署后更新 `docs/design/testing.md`、`deployment.md` 与 README 的测试表。
 - 新增素材必须为原创/程序化或明确可再分发许可，并登记 `THIRD_PARTY_NOTICES.md`。
 - 文档内相对链接与锚点需可解析；提交前可做一次链接扫描。
@@ -112,6 +116,6 @@
 
 ## 8. 许可与非官方声明
 
-- 代码：[MIT License](../LICENSE)；运行时仅依赖 `three`（MIT）；全部美术/音频为程序化原创。
+- 代码：[MIT License](../LICENSE)；运行时仅依赖 `three`（MIT）；UI 图标来自 Game Icons（CC BY 3.0，见 [icon-credits.md](./icon-credits.md)）；英雄头像由本项目 3D 模型渲染；其余美术/音频为程序化原创。
 - 第三方组件：[THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md)。
 - 非官方声明：本项目与腾讯公司、天美工作室群及《王者荣耀》官方无任何关联，未获授权或认可；“王者荣耀”“王者峡谷”及部分英雄/技能/地图名源自《王者荣耀》，知识产权归原权利人所有；仅用于学习、研究与交流，不用于商业发行。

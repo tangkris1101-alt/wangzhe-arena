@@ -1,6 +1,6 @@
 # 测试与验收 · Testing & QA
 
-> **文档版本**：v1.0（2026-12-27）· 适用代码：`src/`、`tests/`、`.github/workflows/`  
+> **文档版本**：v1.1（2026-12-27）· 适用代码：`src/`、`tests/`、`.github/workflows/`  
 > 相关：[架构](./architecture.md) · [玩法](./game-design.md) · [平衡](./balance.md) · [部署](./deployment.md) · [路线图](./roadmap.md)
 
 ---
@@ -31,10 +31,11 @@
 | Lint | `npm run lint` | ✅ 通过：**0 errors / 39 warnings**（未使用变量、`prefer-const` 等非阻断告警；随清理递减） | 本地运行；CI Lint 步骤通过 |
 | 类型检查 | `npm run typecheck` | ✅ 通过（`tsc --noEmit`，strict） | 本地 + CI |
 | 单元测试 | `npm run test` | ✅ **93 / 93**（4 文件；约 31–47s，视机器负载） | 本地 2026-12-27 复跑；CI Unit 步骤通过 |
-| 构建 | `npm run build` | ✅ 105 模块；约 1.8 MB；约 0.3s | 本地 + CI |
-| E2E | `npx playwright test` | ✅ **2 / 2 通过**（约 2–4 分钟，最近本地 2.6 分钟；Chromium headless） | CI E2E 步骤；lead 本地 2026-12-27 复跑 |
-| GPU E2E | `npm run test:e2e:gpu` | ✅ **2 / 2 通过**（RTX 3070 + ANGLE D3D11；最近 26.9s + 14.5s；含加载/重开/大厅再开局；断言硬件 WebGL） | 本地 2026-12-27 实测；日志打印 NVIDIA D3D11 渲染器；耗时随冷编译/并发负载波动 |
-| GPU 基准 | `npm run bench:gpu` | ✅ 1440×900 极致空闲复测 **59.2–59.6 fps**（p95 16.7–16.8ms）；1080p 极致 56.5 fps（前次） | 本地 RTX 3070；详见 §6.2 |
+| 构建 | `npm run build` | ✅ 117 模块；约 2.05 MB（含 10 张头像 WebP 162.1 KB）；约 0.3s | 本地 + CI |
+| E2E | `npx playwright test` | ✅ **2 / 2 通过**（约 3 分钟，最近本地 1.8m + 1.2m；Chromium headless + SwiftShader） | CI E2E 步骤；lead 本地 2026-12-27 复跑 |
+| GPU E2E | `npm run test:e2e:gpu` | ✅ **2 / 2 通过**（RTX 3070 + ANGLE D3D11；最近 30.7s + 14.2s；含加载/重开/大厅再开局、图标与头像断言；断言硬件 WebGL） | 本地 2026-12-27 实测；日志打印 NVIDIA D3D11 渲染器；耗时随冷编译/并发负载波动 |
+| 图标 / 头像（v1.1.0） | 图标审阅图、头像接触表、E2E DOM/加载断言 | ✅ 115/115 图标（8 位作者）与 10/10 头像；关键位置全部为 SVG/WebP 且无文字占位；1280×720 / 1440×900 / 1920×1080 布局巡检 0 console error | 本地 2026-12-27；详见 §6.5 |
+| GPU 基准 | `npm run bench:gpu` | ✅ 1440×900 极致空闲复测 **59.2–59.6 fps**（p95 16.7–16.8ms）；v1.1.0 图标/头像集成后复测 **59.91 fps / 16.7ms / 1.00×**；1080p 极致 56.5 fps（前次） | 本地 RTX 3070；详见 §6.2 |
 | 启动 / 首波优化 | rAF 帧间隔 + 里程碑计时 | ✅ 首局加载遮罩全程显示；冷编译 + 全图预热约 10–12 秒；重开约 2 秒；0:10 毛刺降至 50–83ms | 本地 RTX 3070 / 1440×900 极致；详见 §6.4 |
 | 跨区域移动 | 4K 画布瞬移遍历河道/红方基地/野区/边路 | ✅ 60.2 fps，仅首帧 67ms；修复前 45.9 fps、267–612ms 卡死 | 本地 RTX 3070 / 2560×1440@1.5×；详见 §6.4 |
 | CI | GitHub Actions | ✅ 全绿 | [GitHub Actions CI](https://github.com/tangkris1101-alt/wangzhe-arena/actions/workflows/ci.yml) |
@@ -118,12 +119,12 @@ npx vitest run tests/unit/ai.test.ts -t "难度"     # 名称过滤
 
 | # | 用例 | 步骤与断言 |
 |---|---|---|
-| 1 | 完整流程：菜单/图鉴/设置/选人/商店/暂停/计分板/战斗/投降/结算 | 进入 `/` → 主菜单可见 → 图鉴（≥8 个英雄卡）→ 玩法说明（含 Q/E/R/F 文案）→ 设置开关（`showDamageNumbers` 改变并恢复）→ 选人（选择妲己、`playerRole='mid'`、双方各 5 人、10 英雄不重复、`#hero-preview-host canvas` 挂载）→ 开局（加载遮罩 `#match-loading.is-visible` 可见、就绪后隐藏；10 英雄 / 18 塔 / 10 营地 / 2 水晶；玩家为妲己）→ `P` 商店（暂停、购买疾步之靴、金币减少、`P` 关闭恢复）→ `Esc` 暂停/恢复 → 按住 `Tab` 计分板（含妲己）→ `WASD` 位移 > 1 格 → 右键移动产生移动指令 → `B` 回城 + `debugAdvance(4.5)` 完成 → `Q` 技能进入冷却 → 将敌方英雄放到身边，左键点击造成伤害 → `Esc` → 投降二次确认 → 失败结算 → 返回大厅 → 断言 0 pageerror / 0 console.error |
+| 1 | 完整流程：菜单/图鉴/设置/选人/商店/暂停/计分板/战斗/投降/结算 | 进入 `/` → 主菜单可见，校验开始按钮与 3 个导航徽章为 SVG 图标且无文字 → 图鉴（≥8 个英雄卡；10 个头像加载成功；技能/装备图标 SVG；标题印章为图标）→ 玩法说明（含 Q/E/R/F 文案；6 张指南卡图标）→ 设置（3 个分区图标；素材与致谢含 Game Icons）→ 设置开关（`showDamageNumbers` 改变并恢复）→ 选人（选择妲己、`playerRole='mid'`、双方各 5 人、10 英雄不重复、`#hero-preview-host canvas` 挂载；10 张卡片头像加载、5 个技能/5 个分路/5 个铭文图标、开始印章为图标）→ 开局（加载遮罩 `#match-loading.is-visible` 可见、就绪后隐藏；10 英雄 / 18 塔 / 10 营地 / 2 水晶；玩家为妲己；顶栏队伍徽章/2 个左上胶囊/5 个技能图标与 HUD 头像）→ `P` 商店（暂停、购买疾步之靴、金币减少、`P` 关闭恢复；5 个页签/24 张装备卡图标与标题印章）→ `Esc` 暂停/恢复（暂停印章与头像）→ 按住 `Tab` 计分板（含妲己；10 个头像、标题印章）→ `WASD` 位移 > 1 格 → 右键移动产生移动指令 → `B` 回城 + `debugAdvance(4.5)` 完成 → `Q` 技能进入冷却 → 将敌方英雄放到身边，左键点击造成伤害 → `Esc` → 投降二次确认 → 失败结算（头像加载、MVP 皇冠徽章）→ 返回大厅 → 断言 0 pageerror / 0 console.error |
 | 2 | 胜利结算、再来一局、暂停返回大厅与大厅再次开局 | 从菜单选后羿开局（校验加载遮罩）→ `debugWin('blue')` → 胜利结算（含“胜利”）→ 再来一局（加载遮罩隐藏后仍在 game、非暂停）→ `Esc` → 返回大厅二次确认 → 主菜单 → 再次从大厅选人开局（复用渲染器；`#game-stage.is-active`、10 英雄、`getAppState().loading=false`）→ 0 pageerror / 0 console.error |
 
 - 截图产物：`test-results/hero-select.png`、`shop.png`、`gameplay.png`、`postgame-defeat.png`、`postgame-victory.png`（失败时另有 trace/video）。
 - E2E 依赖真实生产构建与 WebGL；`base: './'` 使其同样适用于子路径部署。
-- GPU 模式在本机 RTX 3070 上 2/2 通过；最近空闲测得 26.9s + 14.5s（约 41 秒），冷编译/全图预热或并发负载下约 1–2 分钟，仍快于 SwiftShader 的 2–4 分钟；此模式还验证了浏览器硬件加速 + ANGLE 下的完整对局链路，而不仅是简单的 WebGL 上下文探测。
+- GPU 模式在本机 RTX 3070 上 2/2 通过；最近空闲测得 30.7s + 14.2s（约 45 秒），冷编译/全图预热或并发负载下约 1–2 分钟，仍快于 SwiftShader 的 2–4 分钟；此模式还验证了浏览器硬件加速 + ANGLE 下的完整对局链路，而不仅是简单的 WebGL 上下文探测。
 
 **运行**：
 
@@ -135,7 +136,7 @@ npm run test:e2e:gpu                   # 可选：本机 GPU（ANGLE）运行同
 npx playwright show-report             # 查看 HTML 报告（CI artifact 14 天）
 ```
 
-**辅助脚本**（非 CI 门禁，`scripts/` 目前仅 5 个文件）：`scripts/smoke.mjs`（1440×900 冒烟截图）、`scripts/capture-screenshots.mjs`（生成 `docs/screenshots/` 的 8 张图）、`scripts/verify-online.mjs`（线上冒烟）、`scripts/benchmark.mjs`（SwiftShader 低画质 A/B；`--gpu` 切换真实 GPU 基准）与 `scripts/README.md`。历史开发脚本（perf-inspect / e2e-flow / debug-time / ui-check / screenshot、`src/ui/_debug*`、`src/ui/screenshots/` 等）已清理；`artifacts/` 与 `test-results/` 均被 `.gitignore` 忽略。
+**辅助脚本**（非 CI 门禁）：`scripts/smoke.mjs`（1440×900 冒烟截图）、`scripts/capture-screenshots.mjs`（生成 `docs/screenshots/` 的 8 张图）、`scripts/verify-online.mjs`（线上冒烟）、`scripts/benchmark.mjs`（SwiftShader 低画质 A/B；`--gpu` 切换真实 GPU 基准）、`scripts/fetch-game-icons.mjs`（图标拉取/校验/映射核查/署名与审阅图）、`scripts/render-hero-portraits.mjs`（3D 模型头像棚拍）、`scripts/game-icons/`（图标选择与作者表）与 `scripts/README.md`。历史开发脚本（perf-inspect / e2e-flow / debug-time / ui-check / screenshot、`src/ui/_debug*`、`src/ui/screenshots/` 等）已清理；`artifacts/` 与 `test-results/` 均被 `.gitignore` 忽略（头像已入库，图标数据在 `src/ui/gameIcons.generated.ts`）。
 
 ---
 
@@ -231,6 +232,7 @@ npm run bench:gpu                    # 高画质 GPU 基准（默认 1440×900�
 - [ ] 首波体验：0:10 首波兵线无长时间卡死（空闲 RTX 3070 约 50–83ms 毛刺）；首次技能/投射物/区域特效没有约 200ms 的冻结。
 - [ ] 跨区域移动：从出生点移动到河道、野区、红方基地与两侧边路，首次进入新区域无 0.2–1 秒级卡死；整段移动/右键寻路无长帧（4K 空闲 RTX 3070 应无 >40ms 长帧，首帧除外）。
 - [ ] 自适应画质：用 CPU 节流或弱机持续低帧率，确认自动降一档并 toast；在设置里手动改回后本局不再自动调整；`?autoQuality=0` 时保持固定档位。
+- [ ] 图标与头像：菜单/选人/图鉴/商店/暂停/计分板/结算/设置/指南的关键位置均为图标；10 张头像在选人卡片、HUD、计分板、暂停、结算与游戏中正常加载；小地图可见带头像的英雄标记；无文字占位或破图；设置中“素材与致谢”可见；图标审阅图与头像接触表均已复核。
 
 ### 5.5 截图与线上
 
@@ -248,11 +250,11 @@ npm run bench:gpu                    # 高画质 GPU 基准（默认 1440×900�
 |---|---|
 | 上限 | 每队存活小兵 45；弹道 160；区域效果 80；HUD 刷新 80ms；AI 思考 0.14–0.55s；团队协调 ~0.3s；单帧最多追 12 个模拟步（累加器上限 0.75s）；相机距离 >62 格隐藏实体视图 |
 | 画质 | 流畅（0.65x、无阴影/Bloom/点光、粒子 0.32、草 0.25、隐藏小型装饰；软件渲染 3D 再乘 0.75 = 0.4875x） / 均衡（1.25x、1024 阴影、Bloom、粒子 0.75、草 0.65） / 极致（2.0x、2048 阴影、Bloom、粒子/草 1.0） |
-| 构建 | 约 1.8 MB：`index.html` 1.18 kB、CSS 188.82 kB（gzip 34.64）、`three` 619.96 kB（gzip 154.09）、`index` 1,008.52 kB（gzip 297.68） |
+| 构建 | 约 2.05 MB：`index.html` 1.18 kB、CSS 190.78 kB（gzip 34.98）、`three` 619.96 kB（gzip 154.09）、`index` 1,174.54 kB（gzip 374.41）、10 张头像 WebP 合计 162.1 kB |
 | 运行时观测 | `window.__HONOR_ARENA__.getAppState()` → `fps`（0.5s 平滑）、`quality`、`loading`、`loop.{frames,pausedFrames,steps,dtSum}`；设置 → 显示 FPS；`scripts/benchmark.mjs`（SwiftShader low / `--gpu` 硬件 GPU，固定 `?autoQuality=0`）；DevTools Performance / Memory 面板观察 draw call、三角量与堆内存 |
 | 软件渲染 | 自动检测 SwiftShader/llvmpipe → 自动“流畅”并进一步降到 0.4875x 3D 分辨率；截图与默认 E2E 在 SwiftShader 下运行较慢属预期；实测 2.74–2.9 fps、模拟速度 0.92–0.94× |
 | 性能 A/B | 优化前 1.66 fps / 602ms / 模拟 0.44×；优化后 2.74–2.9 fps / 345–365ms / 0.92–0.94×（`scripts/benchmark.mjs`，SwiftShader low，1440×900） |
-| GPU 实测 | RTX 3070 + ANGLE D3D11：1440×900 极致空闲复测 59.2–59.6 fps（p95 16.7–16.8ms、模拟 1.00×）；4K 画布瞬移遍历全图 60.2 fps；此前 55.5 fps；1080p 56.5 / 2× DPR 56.4 fps；GPU E2E 2/2 通过（最近 41.4s） |
+| GPU 实测 | RTX 3070 + ANGLE D3D11：1440×900 极致空闲复测 59.2–59.6 fps（p95 16.7–16.8ms、模拟 1.00×）；v1.1.0 复测 59.91 fps / 16.7ms / 1.00×；4K 画布瞬移遍历全图 60.2 fps；此前 55.5 fps；1080p 56.5 / 2× DPR 56.4 fps；GPU E2E 2/2 通过（最近 44.9s） |
 | 启动 / 首波 | 首局冷编译 + 全图实体预热约 10–12 秒（加载遮罩+进度）；复用后重开约 2 秒；0:10 首波卡顿由 783ms+200ms 降至 50–83ms |
 | 跨区域移动 | 修复前首访红方基地/野区出现 267–612ms 卡死、平均 45.9 fps；全图预热后 4K 画布 60.2 fps，仅首帧 67ms，无 >40ms 长帧 |
 | 自适应画质 | 开局 5s 后连续约 1.5s 平均 FPS < 35：极致 → 均衡 → 流畅，提示并持久化；手动改回后本局不再调整；`?autoQuality=0` 关闭；CPU 20× 节流下手工验证高→中→低与 toast |
@@ -279,7 +281,7 @@ ANGLE (NVIDIA, NVIDIA GeForce RTX 3070 (0x00002484) Direct3D11 vs_5_0 ps_5_0, D3
 | 1440×900 · 1× DPR | 均衡 medium | 1440×900 / 1.0 | 55.84 fps | 17.9 ms | 0.99× |
 | 1440×900 · 1× DPR | 流畅 low | 1440×900 / 0.65 | 57.47 fps | 17.4 ms | 1.00× |
 
-- 首次采样所有档位集中在 **55.5–57.5 fps**；完成启动/横幅/预热优化后，在空闲环境用「安装版 Chrome」与 Playwright Chromium 复测 1440×900 极致为 **59.2–59.6 fps**（p95 16.8ms；单次首波毛刺 50–83ms），模拟速度 1.00×。其他分辨率/档位未在优化后全部重测，表中保留前次数据。该结果仅代表 RTX 3070 台式机，不代表集显/移动端。
+- 首次采样所有档位集中在 **55.5–57.5 fps**；完成启动/横幅/预热优化后，在空闲环境用「安装版 Chrome」与 Playwright Chromium 复测 1440×900 极致为 **59.2–59.6 fps**（p95 16.8ms；单次首波毛刺 50–83ms），模拟速度 1.00×。**v1.1.0 图标/头像上线后复测**：1440×900 极致 **59.91 fps / 16.7ms / 模拟 1.00×**，整帧 1,231 draw calls / 1,462,442 三角、几何 2,054、纹理 88，与集成前一致，说明内联图标与头像未改变 3D 帧成本。其他分辨率/档位未在优化后全部重测，表中保留前次数据。该结果仅代表 RTX 3070 台式机，不代表集显/移动端。
 - **负载敏感**：同一构建、同一脚本在诊断期间因同机其它 CPU/GPU 任务（其它无头浏览器渲染、编译等）出现过 52.6、27.5 乃至 11.7 fps；当这些任务结束后恢复到 59 fps 左右。对比性能必须保证机器空闲，并在报告中记录并发负载。
 - 低画质流程未被软件回退逻辑误降分辨率：在 GPU 上 `pixelRatio=0.65`、画布 1440×900 → 936×585；只有 SwiftShader 才叠乘 0.75（0.4875×、1440×900 → 702×438）。
 
@@ -300,7 +302,7 @@ ANGLE (NVIDIA, NVIDIA GeForce RTX 3070 (0x00002484) Direct3D11 vs_5_0 ps_5_0, D3
 
 优化后画布降到 702×438（软件模式 0.4875×），整帧约 666 draw calls / 50.8 万三角；模拟追帧接近实时，帧耗时较优化前下降约 40%–43%。该路径用于无 GPU 的 CI 与低端回退，不代表硬件 GPU 帧率。
 
-**GPU E2E**：`npm run test:e2e:gpu` 在 RTX 3070 上 **2 / 2 通过**。用例在原有流程上增加了加载遮罩校验（首次开局必须可见、就绪后隐藏）、休息室「再来一局」、暂停返回大厅，以及从大厅再次开局（验证渲染器复用与场景恢复）；最近空闲复跑为 26.9s + 14.5s（合计 41.4s），冷编译/全图预热或并发负载下约 1–2 分钟。日志输出：
+**GPU E2E**：`npm run test:e2e:gpu` 在 RTX 3070 上 **2 / 2 通过**。用例在原有流程上增加了加载遮罩校验（首次开局必须可见、就绪后隐藏）、休息室「再来一局」、暂停返回大厅，以及从大厅再次开局（验证渲染器复用与场景恢复）；v1.1.0 起还断言导航/技能/装备/设置/指南图标 SVG 与英雄头像加载。最近空闲复跑为 30.7s + 14.2s（合计 44.9s），冷编译/全图预热或并发负载下约 1–2 分钟。日志输出：
 
 ```text
 [gpu-e2e] WebGL: ANGLE (NVIDIA, NVIDIA GeForce RTX 3070 (0x00002484) Direct3D11 vs_5_0 ps_5_0, D3D11) · Google Inc. (NVIDIA)
@@ -326,7 +328,7 @@ BENCH_DPR=2 node scripts/benchmark.mjs --gpu
 | 分辨率 | 截图/验收：1440×900；GPU 基准覆盖 1440×900、1920×1080 与 2× DPR；CSS 断点覆盖 ≤1280、≤1366、≥1700 宽度与 ≤700/780/800 高度；E2E 使用 1280×720。 |
 | 设备 | 桌面键鼠；移动端触控、手柄未实现（页面有 viewport meta，但操作与布局按桌面设计）。 |
 | 运行环境 | Node ≥ 22.12（推荐 24 LTS）；npm；构建产物为纯静态文件，可部署到任意静态托管（已配 GitHub Pages 子路径）。 |
-| 网络 / 隐私 | 无后端、无遥测、无外链字体/图片请求；仅浏览器 `localStorage` 存设置。 |
+| 网络 / 隐私 | 无后端、无遥测、无外链字体/图片/CDN 请求；图标内联、头像本地打包；仅浏览器 `localStorage` 存设置。 |
 | 音频 | 需用户手势解锁；无 Web Audio 时静默降级（不影响玩法）。 |
 | 无 WebGL | 显示中文致命错误层（提示更换浏览器/开启硬件加速）；初始化失败会 `console.error` 并显示错误原因。 |
 
@@ -364,6 +366,37 @@ BENCH_DPR=2 node scripts/benchmark.mjs --gpu
 
 **验证**：E2E 已断言首次开局的加载遮罩出现与隐藏、重开的遮罩隐藏、返回大厅后再次开局（`#game-stage.is-active`、10 英雄、`loading=false`），并覆盖 WASD 与右键移动；跨区域卡顿用脚本在每个区域瞬移相机/玩家并采样 rAF 帧间隔、`renderer.info` 程序/几何/纹理计数验证（1440×900 与 4K 画布各一次；4K 结果见上表）。自适应降档用 CDP CPU 20× 节流手工验证（high → medium → low，两条 toast 出现，并写入设置）。
 
+### 6.5 图标与头像体系验收（v1.1.0）
+
+**范围**：将界面中所有“单字/文字占位”替换为真实图标：技能/被动、装备、铭文、分路、英雄徽章、增益、商店页签、玩法指南、设置分区、HUD 胶囊、导航/标题图标，以及选人、HUD、图鉴、计分板、暂停、结算、小地图的英雄头像。品牌书法印章（主菜单“王”“重燃”、结算“荣耀/再战”）与「燃」水印作为原创视觉识别保留。
+
+**图标集与来源**：
+
+| 项 | 结果 |
+|---|---|
+| 数量 / 映射 | **115 个唯一 Game Icons**：技能 50、装备 24、英雄徽章 10、铭文 5、分路 5、增益 5、商店页签 5、指南 6、设置 3、HUD 胶囊 2；10 个映射对象 / 115 项全部被使用 |
+| 作者（8 位） | Lorc 69、Delapouite 34、Skoll 4、Carl Olsen 2、Sbed 2、Willdabeast 2、Zeromancer 1（CC0，仍署名）、Caro Asercion 1 |
+| 许可与来源 | [Game Icons](https://game-icons.net) / Iconify `game-icons` 集；[CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)；输入清单 `scripts/game-icons/selection.json`、`authors.json`；自动生成 `src/ui/gameIcons.generated.ts`（115 项 markup/author/name）与 [docs/icon-credits.md](../icon-credits.md)（逐图标来源页与署名） |
+| 生成校验 | `node scripts/fetch-game-icons.mjs --batch --no-sheets`：115/115 下载成功（单图标端点 HTTP 429 时自动回退批量端点），每个 SVG 校验 512×512 单根、安全标签/属性、仅 `currentColor`/`none`；映射与选择清单逐项一致；重跑字节一致 |
+| 审阅图 | `artifacts/icons-skills.png`（50）、`icons-items.png`（24）、`icons-misc.png`（41）；DOM 自检数量、64px 渲染尺寸、无裁切/重叠；人工复核图标语义与可读性 |
+| 游戏内署名 | 设置 → “素材与致谢”列出 8 位作者与 CC BY 3.0；菜单/选人页脚显示 “Game Icons (CC BY 3.0)”；`THIRD_PARTY_NOTICES.md`、README、docs 均可追溯 |
+
+**英雄头像**：
+
+- 10/10 头像：`src/assets/heroes/<id>.webp`，256×256 RGBA、透明背景，单张 12.7–18.5 KB、合计 **162.1 KB**；由 `scripts/render-hero-portraits.mjs` 从现有 3D 模型（`createHeroModel(heroId, 'blue')`）在 1024² WebGL 中渲染（MSAA、ACES、PBR+IBL、暖主光+冷补光+双色轮廓光，约 10–14° 3/4 视角）后下采样；无背光圆盘/外描边/滤镜环，透明边缘直接落在 `.ava` 英雄色径向渐变上。
+- 取景：脸部中心统一 x=50%；眼线 40.5%–48.5%；逐英雄调整 span（亚瑟 1.48、后羿 1.54、妲己 1.60、韩信 1.60、蔡文姬 1.54、廉颇 1.52、李白 1.52、貂蝉 1.56、孙悟空 1.86、鲁班七号 1.60）；无地板/底座/UI。
+- 复核：`artifacts/hero-portraits-contact.png` 展示 140px 大图与 88/56/44/34/26px 实际尺寸；在 44px 与 34px 下 10 张头像的面部可辨，26px 主要靠轮廓/配色/队伍环识别；WebGL 日志确认 NVIDIA RTX 3070（D3D11），脚本遇到 SwiftShader/软件回退会失败。
+- 使用位置：选人英雄卡与阵容、图鉴侧栏与英雄头部、HUD 英雄面板与击杀播报、计分板、暂停摘要、结算双方表格/MVP、小地图（`Image` 预加载 + 队伍色圆环裁剪）；`HERO_PORTRAITS` 为唯一静态资源入口。
+
+**自动化与布局巡检**：
+
+- E2E 新增断言：主菜单 3 个导航图标 + 开始按钮印章图标且容器无文字；图鉴 10 头像加载、5 技能/6 装备图标、标题印章；指南 6 图标 + 目标印章；设置 3 分区 + “素材与致谢”；选人 10 头像加载（`data-portrait`）、5 技能/5 分路/5 铭文图标 + 开始印章；商店 5 页签/24 装备/标题印章；HUD 2 队伍徽章/2 胶囊/5 技能图标/HUD 头像；暂停、计分板、结算头像与 MVP 皇冠徽章；全部 `expectImagesLoaded` 以 `complete && naturalWidth > 0` 为准。
+- 布局巡检：1440×900 下逐屏截图检查（主菜单、图鉴、玩法说明、设置、选人、对局、商店、计分板、暂停、结算）0 console error；1280×720 与 1920×1080 下检查主菜单/设置/选人：无横向溢出、设置弹窗无溢出且“素材与致谢”可见、10 头像与 5 技能图标正常；1280×720 的 E2E 全程通过。
+- 交付截图：`docs/screenshots/` 8 张全部由最终 v1.1.0 构建重拍（`capture-screenshots.mjs`，0 page error）。
+- 回归：加载遮罩/全图预热、跨区域移动、首波、商店、暂停、计分板、技能/普攻/回城、投降/胜利/重开/大厅再开局原路径全部保持通过；GPU E2E 2/2（30.7s + 14.2s），默认 SwiftShader E2E 2/2（1.8m + 1.2m）；GPU 基准 1440×900 极致 **59.91 fps / 16.7ms / 模拟 1.00×**（1,231 calls / 1,462,442 三角），与资产接入前同档，证明图标/头像未增加 3D 帧成本。
+
+**已知边界**：没有像素级视觉回归，图标语义/头像观感由审阅图与人工复核；小地图 26px 下头像主要承担轮廓识别，仍以队伍色环与玩家金环做阵营/主控判断；头像不是官方立绘。资产成本：主 JS +166 kB（gzip +76.7 kB）、头像 WebP +162.1 kB（首次下载增加约 240 kB，gzip 约 +112 kB），仅影响首次加载，不进入每帧模拟/渲染循环。
+
 ---
 
 ## 7. 调试与复现
@@ -399,6 +432,7 @@ BENCH_DPR=2 node scripts/benchmark.mjs --gpu
 - **新增装备**：在 `sim.test.ts#items` 补购买/出售/被动触发/冷却/优先级边界；`data.test.ts` 校验价格与字段。
 - **AI 改动**：保持确定性与性能断言；新增行为需同时验证 easy/normal/hard 的可观察差异，避免只写“跑完不崩”。
 - **UI / 新界面**：E2E 用 `data-*` 钩子选择器，断言真实状态（`getSim`/`getSnapshot`）而非仅文本；新增主流程时优先扩展现有 serial 用例或新建独立用例；默认 SwiftShader 路径约 2–4 分钟，GPU 模式独占约 1 分钟、冷编译/并发时 1–2 分钟，避免无谓等待。
+- **图标 / 头像改动**：图标以 `scripts/game-icons/selection.json` 为清单，在 `src/ui/gameIcons.ts` 维护映射；新增/替换后运行 `node scripts/fetch-game-icons.mjs`（网络可用时）刷新数据、署名与审阅图，并在 E2E 增加关键容器断言；头像重拍后运行 `node scripts/render-hero-portraits.mjs` 并复核接触表。不得从《王者荣耀》或其他商业游戏提取图标/头像；新增外部图标须记录来源、作者与许可。
 - **渲染 / 性能改动**：跑默认 SwiftShader 基准与 `npm run bench:gpu` 对照；涉及画质/渲染路径时再跑 `npm run test:e2e:gpu`，确认没有误触发软件回退或破坏高画质路径。
 - **数值改动**：同步 `balance.md`、`data.test.ts` 与 `sim.test.ts` 中硬编码期望；优先用常量/公式断言而非魔法数字。
 - **性能改动**：用 `getAppState().loop`、DevTools 或新增基准记录前后对比；避免在循环内新增每帧 A* 或 DOM 重建。
@@ -412,6 +446,7 @@ BENCH_DPR=2 node scripts/benchmark.mjs --gpu
 | Lint 告警 | 39 条 warning（未使用变量/常量、`prefer-const`），0 error；`docs/**`、`dist/**` 等被忽略（随清理递减） | 逐步清理；暂不阻断 CI |
 | 无覆盖率门禁 | 未接入 `@vitest/coverage-v8`，无覆盖率报告/阈值 | 后续接入；优先保证规则路径覆盖 |
 | 无视觉回归 | 截图需人工查看；E2E 只断言关键 DOM/状态 | 可加像素阈值对比（注意字体/GPU 差异） |
+| 图标语义与头像视觉 | 115 个 Game Icons 的选用属编辑判断（部分技能为意象化表达，如“背水一战”用背刺图形）；头像为 3D 模型棚拍，风格与官方立绘不同且小地图 26px 下主要靠轮廓/队伍环辨认 | 以审阅图/接触表人工复核；新增英雄/技能时同步审阅映射；不做“像官方图标”的承诺 |
 | 跨浏览器空白 | 仅 Chromium 自动化；Firefox/Safari 与移动端未验证 | 发布前手工抽查；后续加 Playwright Firefox/WebKit（WebGL 依赖较重） |
 | 软件渲染慢 | SwiftShader 下 E2E 约 2–4 分钟，截图每张数秒；并发时可能触发 300s 超时 | CI 已配重试；本地独占运行；不要并发截图与 E2E |
 | 自适应画质未自动化 | 自动降档逻辑（阈值/次数/手动改回/URL 关闭）目前仅用 CDP CPU 节流手工验证，E2E 不做 FPS 断言 | 可加可注入的 FPS/时间源做单测或测试钩子；真实设备上再抽检阈值是否合适 |
@@ -420,5 +455,5 @@ BENCH_DPR=2 node scripts/benchmark.mjs --gpu
 | GPU 验收不在 CI | GitHub 托管 runner 无 GPU；`test:e2e:gpu` / `bench:gpu` 只在本地 RTX 3070 验证过 | CI 继续覆盖 SwiftShader 回退；如需自动门禁需自托管 GPU runner（当前不引入） |
 | 整局 20:00 突然死亡 | 单测用 `debugSetTime` 覆盖规则；E2E 未实际跑满 20 分钟完整局 | 手工会话/`debugAdvance` 抽查；后续可加“快进到 19:55”的 E2E |
 | 线上链路不在 CI | `verify-online.mjs` 为手动/发布后执行，GitHub Action 不轮询线上 | 发布后执行并记录；可加定时 smoke（谨慎频次） |
-| 单测时长 | 全量约 31–47s（AI 240s 对局 2 次等；随机器负载波动） | 可接受；如需加速可缩短 AI 对局或拆分并行 |
-| 历史脚本已清理 | `scripts/` 现仅保留 `smoke.mjs`、`capture-screenshots.mjs`、`verify-online.mjs`、`benchmark.mjs`、`README.md`；原 perf-inspect / e2e-flow / debug-time / ui-check / screenshot 等已删除 | 性能观测使用 `scripts/benchmark.mjs` + `getAppState().fps`/`loop` + DevTools；正式门禁以 Vitest + Playwright 为准 |
+| 单测时长 | 全量约 28–47s（AI 240s 对局 2 次等；随机器负载波动） | 可接受；如需加速可缩短 AI 对局或拆分并行 |
+| 历史脚本已清理 | `scripts/` 现保留 `smoke.mjs`、`capture-screenshots.mjs`、`verify-online.mjs`、`benchmark.mjs`、`fetch-game-icons.mjs`、`render-hero-portraits.mjs`、`portraits.html/js`、`game-icons/` 与 `README.md`；原 perf-inspect / e2e-flow / debug-time / ui-check / screenshot 等已删除 | 性能观测使用 `scripts/benchmark.mjs` + `getAppState().fps`/`loop` + DevTools；正式门禁以 Vitest + Playwright 为准 |

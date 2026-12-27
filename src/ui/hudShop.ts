@@ -2,7 +2,8 @@ import { ROLE_INFO } from '../game/data/constants';
 import { HEROES } from '../game/data/heroes';
 import { ITEM_LIST, ITEMS, getItemSellValue } from '../game/data/items';
 import type { HeroSnapshot, ItemDef, ItemId, MatchSnapshot } from '../game/sim/types';
-import { ICONS, cornerOrbs, heroAva, itemEmblem, seal } from './art';
+import { ICONS, cornerOrbs, heroAva, itemEmblem, sealIcon } from './art';
+import { SHOP_TAB_ICONS, gameIconSvg } from './gameIcons';
 import { esc, fmtNum } from './helpers';
 import { tierName } from './tooltips';
 import type { HudScreen } from './hud';
@@ -10,12 +11,12 @@ import type { UIHost } from './types';
 
 export type ShopCategory = 'all' | 'attack' | 'magic' | 'defense' | 'boots';
 
-const CATEGORIES: { id: ShopCategory; label: string; glyph: string; hint: string }[] = [
-  { id: 'all', label: '全部', glyph: '全', hint: '全部 24 件装备' },
-  { id: 'attack', label: '攻击', glyph: '刃', hint: '普攻、暴击、吸血与穿透' },
-  { id: 'magic', label: '法术', glyph: '法', hint: '法术强度、法力与法穿' },
-  { id: 'defense', label: '防御', glyph: '盾', hint: '生命、双抗与保命装' },
-  { id: 'boots', label: '移动', glyph: '靴', hint: '提升移动速度' },
+const CATEGORIES: { id: ShopCategory; label: string; hint: string }[] = [
+  { id: 'all', label: '全部', hint: '全部 24 件装备' },
+  { id: 'attack', label: '攻击', hint: '普攻、暴击、吸血与穿透' },
+  { id: 'magic', label: '法术', hint: '法术强度、法力与法穿' },
+  { id: 'defense', label: '防御', hint: '生命、双抗与保命装' },
+  { id: 'boots', label: '移动', hint: '提升移动速度' },
 ];
 
 function itemCategory(item: ItemDef): Exclude<ShopCategory, 'all'> {
@@ -72,7 +73,7 @@ export class ShopPanel {
         ${cornerOrbs('pn-corners--bright')}
         <header class="shop-head">
           <div class="shop-head__title">
-            ${seal('商', 'seal--sm seal--gold')}
+            ${sealIcon('bag', 'seal--sm seal--gold')}
             <div><span class="modal-kicker">ARMORY · 装备商店</span><h2>峡谷商店</h2></div>
           </div>
           <div class="shop-head__meta">
@@ -157,7 +158,7 @@ export class ShopPanel {
     this.tabsEl.innerHTML = CATEGORIES.map((c) => {
       const active = c.id === this.category;
       return `<button type="button" role="tab" aria-selected="${active}" class="shop-tab ${active ? 'is-active' : ''}" data-shop-tab="${c.id}">
-        <span class="shop-tab__glyph">${c.glyph}</span><span class="shop-tab__label">${c.label}</span><em class="shop-tab__count">${this.counts.get(c.id) ?? 0}</em>
+        <span class="shop-tab__glyph">${gameIconSvg(SHOP_TAB_ICONS[c.id])}</span><span class="shop-tab__label">${c.label}</span><em class="shop-tab__count">${this.counts.get(c.id) ?? 0}</em>
       </button>`;
     }).join('');
 

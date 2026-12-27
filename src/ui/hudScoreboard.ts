@@ -1,7 +1,7 @@
 import { ROLE_INFO, ROLE_ORDER, TEAM_LABEL } from '../game/data/constants';
 import { HEROES } from '../game/data/heroes';
 import type { HeroSnapshot, MatchSnapshot, Team } from '../game/sim/types';
-import { cornerOrbs, heroAva, itemEmblem, seal } from './art';
+import { cornerOrbs, heroAva, itemEmblem, sealIcon } from './art';
 import { fmtNum, fmtTime } from './helpers';
 import type { HudScreen } from './hud';
 import type { UIHost } from './types';
@@ -40,7 +40,7 @@ export class Scoreboard {
         ${cornerOrbs('pn-corners--bright')}
         <header class="score-head">
           <div class="score-head__title">
-            ${seal('榜', 'seal--sm seal--gold')}
+            ${sealIcon('trophy', 'seal--sm seal--gold')}
             <div><span class="modal-kicker">SCOREBOARD · 战况总览</span><h2>峡谷战报</h2></div>
           </div>
           <div class="score-head__meta">
@@ -147,5 +147,4 @@ export class Scoreboard {
       .join('');
   }
 }
-
 

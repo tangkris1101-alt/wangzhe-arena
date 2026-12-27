@@ -1,6 +1,6 @@
 # 部署与运维 · Deployment & Operations
 
-> **文档版本**：v1.0（2026-12-27）· 适用仓库：<https://github.com/tangkris1101-alt/wangzhe-arena>  
+> **文档版本**：v1.1（2026-12-27）· 适用仓库：<https://github.com/tangkris1101-alt/wangzhe-arena>  
 > 相关：[架构](./architecture.md) · [测试](./testing.md) · [路线图](./roadmap.md) · [README](../../README.md)
 
 ---
@@ -12,14 +12,14 @@
 | 线上地址 | **<https://tangkris1101-alt.github.io/wangzhe-arena/>** |
 | 部署方式 | GitHub Pages（GitHub Actions `deploy.yml`，静态构建产物 `dist/`） |
 | 仓库 | <https://github.com/tangkris1101-alt/wangzhe-arena> |
-| 当前版本 | v1.0.2（2026-12-27）：加载遮罩/跨局复用/全图实体预热（修复移动首访区域卡死）/首波预热/自适应画质 |
+| 当前版本 | v1.1.0（2026-12-27）：115 个 Game Icons 图标替换文字占位 + 10 张 3D 模型渲染英雄头像；含 v1.0.2 的性能修复 |
 | CI 状态 | ✅ 全绿：[GitHub Actions CI](https://github.com/tangkris1101-alt/wangzhe-arena/actions/workflows/ci.yml) |
 | 线上验证 | ✅ 菜单 → 英雄选择（3D 预览挂载）→ 对局（10 英雄 / 18 塔）→ 胜利结算，**0 console error**（`scripts/verify-online.mjs`） |
 | 架构 | 纯静态：无后端、无数据库、无环境变量/密钥；浏览器直接访问 Pages |
-| 构建产物 | 约 1.8 MB（`dist/`）；哈希文件名，可长期缓存 |
+| 构建产物 | 约 2.05 MB（`dist/`，含 10 张头像 WebP 162.1 KB）；哈希文件名，可长期缓存 |
 | 运行要求 | 桌面浏览器 + WebGL 2 + 硬件加速（推荐 Chrome / Edge） |
-| GPU 验收 | RTX 3070 + ANGLE D3D11：`test:e2e:gpu` 2/2（含加载/重开）、`bench:gpu` 极致 1440×900 空闲复测 59.2–59.6 fps；GitHub CI 无 GPU，固定 SwiftShader |
-| 许可 | 代码 MIT；运行时仅 `three`（MIT）；美术/音频全程序化原创 |
+| GPU 验收 | RTX 3070 + ANGLE D3D11：`test:e2e:gpu` 2/2（含加载/重开、图标/头像断言）、`bench:gpu` 极致 1440×900 空闲复测 59.2–59.6 fps；GitHub CI 无 GPU，固定 SwiftShader |
+| 许可 | 代码 MIT；运行时仅 `three`（MIT）；UI 图标 Game Icons（CC BY 3.0，逐项署名见 [icon-credits.md](../icon-credits.md)）；其余美术/音频全程序化原创 |
 
 > 验证命令：`node scripts/verify-online.mjs`（默认访问上述 URL）；也可用 `ONLINE_URL=http://127.0.0.1:4173/ node scripts/verify-online.mjs` 验证本地预览。脚本会检查菜单、选人 3D 预览、开局 10 英雄/18 塔，并输出 `console.error` / `pageerror` 数量。
 
@@ -30,7 +30,7 @@
 ```mermaid
 flowchart LR
     Dev["git push main / workflow_dispatch"] --> Build["deploy.yml · build job<br/>ubuntu-latest · Node 24<br/>npm ci → npm run build"]
-    Build --> Art["dist/<br/>index.html + assets/*.js/*.css + favicon.svg"]
+    Build --> Art["dist/<br/>index.html + assets/*.js/*.css/*.webp + favicon.svg"]
     Art --> Pages["upload-pages-artifact@v3"]
     Pages --> Deploy["deploy job<br/>deploy-pages@v4 · github-pages environment"]
     Deploy --> CDN["GitHub Pages CDN<br/>https://tangkris1101-alt.github.io/wangzhe-arena/"]
@@ -113,12 +113,14 @@ GitHub Pages 上运行的是 `dist/` 的静态文件；本地用 `npm run previe
 |---|---:|---:|---|
 | `dist/index.html` | 1.18 kB | 0.67 kB | 入口，含标题/描述/主题色/启动屏 |
 | `dist/assets/three-[hash].js` | 619.96 kB | 154.09 kB | Three.js（独立 chunk） |
-| `dist/assets/index-[hash].js` | 1,008.52 kB | 297.68 kB | 应用代码（模拟/渲染/UI/音频/数据） |
-| `dist/assets/index-[hash].css` | 188.82 kB | 34.64 kB | 主题、菜单、选人、HUD、叠层、结算等 |
+| `dist/assets/index-[hash].js` | 1,174.54 kB | 374.41 kB | 应用代码（模拟/渲染/UI/音频/数据 + 115 个内联 SVG 图标） |
+| `dist/assets/index-[hash].css` | 190.78 kB | 34.98 kB | 主题、菜单、选人、HUD、叠层、结算等 |
+| `dist/assets/<hero>-[hash].webp` | 162.1 kB 合计 | — | 10 张 256×256 英雄头像（单张 12.7–18.5 kB） |
 | `dist/favicon.svg` | ~0.7 kB | — | 站点图标（来自 `public/`） |
-| **合计** | **约 1.8 MB** | JS+CSS gzip 约 486 kB | 105 个模块；构建约 0.3–0.9s |
+| **合计** | **约 2.05 MB** | JS+CSS gzip 约 563 kB | 117 个模块；构建约 0.3–0.9s |
 
-- `build.target: 'es2022'`、`sourcemap: false`、`chunkSizeWarningLimit: 1800`；无静态资源外链（无字体/图片/音频下载），首屏仅加载 HTML + CSS + 两个 JS。
+- `build.target: 'es2022'`、`sourcemap: false`、`chunkSizeWarningLimit: 1800`；无外链字体/CDN/图片/音频下载；首屏加载 HTML + CSS + 两个 JS，头像 WebP 与图标数据随界面按需/随包加载。
+- 图标内联使应用 JS 增加约 166 kB（gzip 约 +76.7 kB）；10 张头像合计 162.1 kB。两者均不参与每帧模拟/渲染循环；v1.1.0 已在 RTX 3070 复测：1440×900 极致 **59.91 fps / 16.7ms / 模拟 1.00×**（1,231 calls / 1,462,442 三角），GPU E2E 2/2（30.7s + 14.2s）。
 - 如需进一步瘦身：按需懒加载 `render/models/**`、压缩/合并模型、分离 `ui/demo`（demo 仅 dev 使用，不进入生产入口）；见 [roadmap](./roadmap.md)。
 
 ---
@@ -159,7 +161,8 @@ GitHub Pages 上运行的是 `dist/` 的静态文件；本地用 `npm run previe
 - [ ] CI 与 Deploy 工作流均为绿；`verify-online.mjs` 线上通过。
 - [ ] 线上验证 4 步：菜单加载 → 选人 3D 预览挂载 → 开局 10 英雄/18 塔 → `debugWin` 或真实对局结算；截图/控制台干净。
 - [ ] 截图资产更新（`scripts/capture-screenshots.mjs` → `docs/screenshots/`，1440×900）；`README.md` 图片链接可访问。
-- [x] 版本号：游戏展示版本 `GAME_VERSION`（`src/game/data/constants.ts`）与 `package.json#version`、README/文档一致，均为 `1.0.2`。
+- [ ] 图标与头像：关键界面无文字占位；10 张头像加载成功；设置“素材与致谢”可见；`docs/icon-credits.md`、`THIRD_PARTY_NOTICES.md` 与 `scripts/game-icons/selection.json` 已同步；无来自官方/商业游戏的提取素材。
+- [x] 版本号：游戏展示版本 `GAME_VERSION`（`src/game/data/constants.ts`）与 `package.json#version`、README/文档一致，均为 `1.1.0`。
 - [ ] 许可与合规文件存在且一致：`LICENSE`（MIT）、`THIRD_PARTY_NOTICES.md`、`CONTRIBUTING.md`；非官方声明出现在 README 与游戏主菜单页脚。
 - [ ] 新增依赖/素材已登记到 `THIRD_PARTY_NOTICES.md`，无官方/第三方未授权素材。
 - [ ] `docs/design/**`、`docs/README.md`、根 `README.md` 链接有效；数值文档与 `src/game/data/**` 一致。
@@ -180,7 +183,7 @@ ONLINE_URL=http://127.0.0.1:4173/ node scripts/verify-online.mjs
 
 ### 7.2 人工抽查（线上）
 
-1. 打开 <https://tangkris1101-alt.github.io/wangzhe-arena/>，确认主菜单与 3D 展示台加载（首次加载约 1.8 MB 静态资源）。
+1. 打开 <https://tangkris1101-alt.github.io/wangzhe-arena/>，确认主菜单与 3D 展示台加载（首次加载约 2.05 MB 静态资源，含头像 WebP 与内联图标）。
 2. 点击“开始对局” → 选人页出现 3D 英雄预览；切换英雄预览更新；阵容/铭文/难度正常。
 3. 开始对局 → 10 英雄、18 塔、兵线与 HUD 正常；按 `P` 商店、`Esc` 暂停、`Tab` 计分板、WASD、Q/E/R/F、B 回城均生效。
 4. 完成一局（或等待/投降）→ 结算页出现；返回大厅/再来一局正常。
@@ -210,10 +213,12 @@ ONLINE_URL=http://127.0.0.1:4173/ node scripts/verify-online.mjs
 | 启动后显示“未能启动 3D 渲染器” | 浏览器不支持 WebGL 2 / 禁用硬件加速 / 远程桌面/虚拟机软件渲染 | 换 Chrome/Edge 并开启硬件加速；`chrome://gpu` 检查 WebGL；更新显卡驱动；`?quality=low` 仍失败则环境不支持 WebGL |
 | 画面很卡、FPS 低 | 高画质 + 集显/软件渲染；同机视频渲染/编译/远程桌面抢占；自适应降档触发 | 先确认 `getAppState().quality`（可能已自动从 high 降档）；设置 → 画质“流畅”；关闭其他 GPU/CPU 任务（曾观测到同机其它渲染任务把 59 fps 压到 27 fps 或更低）；`?quality=low`、`?autoQuality=0` 做对照；远程桌面请在主机直连或降低串流分辨率再测 |
 | 首局加载很久 / 重开很快 | 首局需冷编译并预热全图约 122 个着色器程序与 40 个实体视图（约 10–12 秒，弱机更久）；重开复用缓存（约 2 秒） | 看加载遮罩阶段文字是否推进；首局等待属预期；若明显超过 20 秒，检查是否强制 SwiftShader/远程桌面/后台任务；`chrome://gpu` 确认硬件加速 |
-| 对局中移动时卡死 | v1.0.1 及更早版本首次走到河道/红方基地/野区时会首次编译红方/中立模型（267–612ms 卡死）；v1.0.2 已用全图实体预热修复 | 强刷到 v1.0.2（页脚确认）；若仍卡，先看 `getAppState().quality` 是否被自动降档、是否有后台 GPU/CPU 任务或远程桌面串流；再提供浏览器与 GPU 信息 |
+| 对局中移动时卡死 | v1.0.1 及更早版本首次走到河道/红方基地/野区时会首次编译红方/中立模型（267–612ms 卡死）；v1.0.2 起已用全图实体预热修复 | 强刷到 v1.1.0（页脚确认）；若仍卡，先看 `getAppState().quality` 是否被自动降档、是否有后台 GPU/CPU 任务或远程桌面串流；再提供浏览器与 GPU 信息 |
 | 没有声音 | 浏览器自动播放策略；系统静音；音量设置为 0 | 先在页面内点击或按键解锁音频；检查设置与系统音量；换浏览器验证 |
 | 设置不保存 | 隐私模式/禁用 localStorage；存储损坏 | 代码会静默降级为内存设置；检查浏览器存储策略；`localStorage.removeItem('wangzhe-arena:settings:v1')` 重置 |
 | 线上版本旧 | Pages CDN 缓存 / 部署未完成 | 查看 Actions 最新运行；强刷或无痕窗口；等待一分钟 |
+| 图标仍显示旧版汉字 / 头像缺失 | 页面加载了旧 hash 的缓存；或 `dist/assets/*.webp` 未随部署上传 | 强刷（Ctrl+F5）并在页脚确认 v1.1.0；检查 Network 中 `*.webp` 与 `index-*.js` 状态码；重新执行 `npm run build` 与部署；确认设置页“素材与致谢”存在 |
+| 图标/署名校验失败 | `src/ui/gameIcons.ts` 与 `scripts/game-icons/selection.json` 不一致，或网络受限导致重新拉取失败 | 本地运行 `node scripts/fetch-game-icons.mjs --batch` 校验并重生成；检查 `docs/icon-credits.md` 是否更新；不要手工编辑自动生成文件；保留 8 位作者署名与 CC BY 3.0 链接 |
 | Node 版本错误 | Node < 22.12 / npm ci 失败 | 升级 Node（推荐 24 LTS）；删除 `node_modules` 后 `npm ci` |
 | `npm ci` 报锁文件不一致 | `package.json` 与 `package-lock.json` 不同步 | 本地 `npm install` 更新 lock 并提交 |
 | 金丝雀/线上验证脚本失败 | 网络、Pages 未就绪、资源 404 | 先手动访问；查看脚本输出的 console error；确认 `ONLINE_URL` 正确 |
@@ -225,7 +230,7 @@ ONLINE_URL=http://127.0.0.1:4173/ node scripts/verify-online.mjs
 
 - **无后端 / 无数据收集**：无 API、无统计、无 Cookie、无第三方字体/图片/分析脚本；仅 `localStorage` 存本机设置（`wangzhe-arena:settings:v1`，以及预留的 `tutorial:v1`、`record:v1`）。清除站点数据即可重置。
 - **静态托管限制**：GitHub Pages 仅支持静态文件；本项目不使用服务端渲染/环境变量。仓库公开与否不影响部署（Pages 对公开仓库免费；私有仓库需相应套餐）。
-- **第三方资源**：运行时仅 Three.js（MIT）；无外部素材；UI 使用系统字体（STKaiti/KaiTi/Noto Serif SC 等回退）。许可证与声明见根目录 [LICENSE](../../LICENSE)、[THIRD_PARTY_NOTICES.md](../../THIRD_PARTY_NOTICES.md)。
+- **第三方资源**：运行时仅 Three.js（MIT）；UI 图标为 Game Icons（CC BY 3.0，8 位作者，Zeromancer 部分 CC0），逐项署名见 [icon-credits.md](../icon-credits.md)；英雄头像由本项目模型渲染；其余无外部模型/贴图/音频素材；UI 使用系统字体（STKaiti/KaiTi/Noto Serif SC 等回退）。许可证与声明见根目录 [LICENSE](../../LICENSE)、[THIRD_PARTY_NOTICES.md](../../THIRD_PARTY_NOTICES.md)。
 - **非官方与商标**：游戏名、英雄名、技能名、地图名沿用《王者荣耀》原型，仅用于非官方同人学习交流，**不用于商业发行**；主菜单页脚、README、页面 meta 均标注非官方声明。若权利人提出异议，应及时调整名称/下架。
 - **无密钥**：仓库与 Actions 不需要任何 Secrets；`deploy.yml` 的 Pages 部署使用 GitHub 内置 OIDC（`id-token: write`）。
 - **发布节奏**：建议保持 `main` 始终可部署；大改动用分支 + PR，CI 通过后合并。版本号变更同步 `package.json`、`GAME_VERSION` 与文档/截图。

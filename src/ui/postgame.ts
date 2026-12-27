@@ -2,7 +2,7 @@ import { ROLE_INFO, ROLE_ORDER, TEAM_LABEL } from '../game/data/constants';
 import { HEROES } from '../game/data/heroes';
 import type { HeroSnapshot, MatchSnapshot, Team } from '../game/sim/types';
 import type { PostgameMeta } from './types';
-import { ICONS, cornerOrbs, heroAva, itemEmblem, scaleWaveSvg, seal } from './art';
+import { ICONS, cornerOrbs, heroAva, itemEmblem, scaleWaveSvg, seal, sealIcon } from './art';
 import { clamp, esc, fmtNum, fmtTime } from './helpers';
 import type { UIHost } from './types';
 
@@ -175,7 +175,7 @@ export class PostgameScreen {
             <div class="pg-mvp__main">
               <div class="pg-mvp__ava">
                 ${heroAva(m.heroId, 'xl', `ava--team-${m.team}`)}
-                <span class="pg-mvp__seal">${seal('最佳', 'seal--gold seal--xs')}</span>
+                <span class="pg-mvp__seal">${sealIcon('crown', 'seal--gold seal--xs')}</span>
               </div>
               <div class="pg-mvp__info">
                 <h2>${mdef.name}<span>${mdef.title}</span></h2>

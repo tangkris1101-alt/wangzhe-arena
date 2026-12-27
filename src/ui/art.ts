@@ -4,6 +4,25 @@ import { ITEMS } from '../game/data/items';
 import { ROLE_INFO } from '../game/data/constants';
 import type { ArcanaId, HeroDef, HeroId, ItemId, Role, SkillDef, Team } from '../game/sim/types';
 import { esc } from './helpers';
+import {
+  ARCANA_ICONS,
+  HERO_CREST_ICONS,
+  ITEM_ICONS,
+  ROLE_ICONS,
+  SKILL_ICONS,
+  gameIconSvg,
+} from './gameIcons';
+
+import arthurPortrait from '../assets/heroes/arthur.webp';
+import houyiPortrait from '../assets/heroes/houyi.webp';
+import dajiPortrait from '../assets/heroes/daji.webp';
+import hanxinPortrait from '../assets/heroes/hanxin.webp';
+import caiwenjiPortrait from '../assets/heroes/caiwenji.webp';
+import lianpoPortrait from '../assets/heroes/lianpo.webp';
+import libaiPortrait from '../assets/heroes/libai.webp';
+import diaochanPortrait from '../assets/heroes/diaochan.webp';
+import wukongPortrait from '../assets/heroes/wukong.webp';
+import lubanPortrait from '../assets/heroes/luban.webp';
 
 /** Gameplay skill bindings (slot 0-3): Q / E / R / F — identical to the data files in `heroes.ts`. */
 export const SKILL_KEYS: readonly string[] = ['Q', 'E', 'R', 'F'];
@@ -12,6 +31,24 @@ export const SKILL_KEYS_CTRL: readonly string[] = ['Ctrl+Q', 'Ctrl+E', 'Ctrl+R',
 export const TEAM_TEXT: Record<Team, { name: string; short: string; color: string; soft: string }> = {
   blue: { name: '蓝方', short: '蓝', color: '#4f9bff', soft: 'rgba(79,155,255,.18)' },
   red: { name: '红方', short: '红', color: '#ff6262', soft: 'rgba(255,98,98,.18)' },
+};
+
+/**
+ * Hero portraits rendered from this project's own 3D models (see
+ * scripts/render-hero-portraits.mjs). Bundled through Vite so the relative
+ * base path used on GitHub Pages keeps working.
+ */
+export const HERO_PORTRAITS: Record<HeroId, string> = {
+  arthur: arthurPortrait,
+  houyi: houyiPortrait,
+  daji: dajiPortrait,
+  hanxin: hanxinPortrait,
+  caiwenji: caiwenjiPortrait,
+  lianpo: lianpoPortrait,
+  libai: libaiPortrait,
+  diaochan: diaochanPortrait,
+  wukong: wukongPortrait,
+  luban: lubanPortrait,
 };
 
 function svg(inner: string, extra = ''): string {
@@ -74,7 +111,7 @@ export function icon(name: keyof typeof ICONS | string, extra = ''): string {
 
 export function heroAva(heroId: HeroId, size: 'xs' | 'sm' | 'md' | 'lg' | 'xl' = 'md', extraClass = ''): string {
   const hero = HEROES[heroId];
-  return `<span class="ava ava--${size} ${extraClass}" style="--hc:${hero.color};--ha:${hero.accent}" aria-hidden="true"><span class="ava__ring"></span><span class="ava__glyph">${esc(hero.glyph)}</span></span>`;
+  return `<span class="ava ava--${size} ${extraClass}" style="--hc:${hero.color};--ha:${hero.accent}" aria-hidden="true"><span class="ava__ring"></span><img class="ava__img" src="${HERO_PORTRAITS[heroId]}" alt="" draggable="false" decoding="async" data-portrait="${heroId}"></span>`;
 }
 
 export function heroAvaByTeam(heroId: HeroId, team: Team, size: 'xs' | 'sm' | 'md' | 'lg' = 'sm'): string {
@@ -83,30 +120,35 @@ export function heroAvaByTeam(heroId: HeroId, team: Team, size: 'xs' | 'sm' | 'm
 
 export function itemEmblem(itemId: ItemId, extraClass = ''): string {
   const item = ITEMS[itemId];
-  return `<span class="emblem emblem--item ${extraClass}" style="--ec:${item.color}" aria-hidden="true"><span class="emblem__sheen"></span><span class="emblem__glyph">${esc(item.glyph)}</span></span>`;
+  return `<span class="emblem emblem--item ${extraClass}" style="--ec:${item.color}" aria-hidden="true"><span class="emblem__sheen"></span><span class="emblem__glyph">${gameIconSvg(ITEM_ICONS[itemId])}</span></span>`;
 }
 
 export function arcanaEmblem(arcanaId: ArcanaId, extraClass = ''): string {
   const arcana = ARCANA[arcanaId];
-  return `<span class="emblem emblem--arcana ${extraClass}" style="--ec:${arcana.color}" aria-hidden="true"><span class="emblem__glyph">${esc(arcana.glyph)}</span></span>`;
+  return `<span class="emblem emblem--arcana ${extraClass}" style="--ec:${arcana.color}" aria-hidden="true"><span class="emblem__glyph">${gameIconSvg(ARCANA_ICONS[arcanaId])}</span></span>`;
 }
 
-export function skillEmblem(skill: SkillDef, extraClass = '', glyphOverride?: string): string {
-  return `<span class="emblem emblem--skill ${extraClass}" style="--ec:${skill.color}" aria-hidden="true"><span class="emblem__sheen"></span><span class="emblem__glyph">${esc(glyphOverride ?? skill.glyph)}</span></span>`;
+export function skillEmblem(skill: SkillDef, extraClass = ''): string {
+  return `<span class="emblem emblem--skill ${extraClass}" style="--ec:${skill.color}" aria-hidden="true"><span class="emblem__sheen"></span><span class="emblem__glyph">${gameIconSvg(SKILL_ICONS[skill.id])}</span></span>`;
 }
 
 export function passiveEmblem(hero: HeroDef, extraClass = ''): string {
-  return `<span class="emblem emblem--passive ${extraClass}" style="--ec:${hero.accent}" aria-hidden="true"><span class="emblem__glyph">${esc(hero.passive.glyph)}</span></span>`;
+  return `<span class="emblem emblem--passive ${extraClass}" style="--ec:${hero.accent}" aria-hidden="true"><span class="emblem__glyph">${gameIconSvg(SKILL_ICONS[hero.passive.id])}</span></span>`;
 }
 
 export function roleChip(role: Role, cls = ''): string {
   const info = ROLE_INFO[role];
-  return `<span class="role-chip ${cls}" style="--rc:${info.color}"><span class="role-chip__glyph">${esc(info.glyph)}</span>${esc(info.name)}</span>`;
+  return `<span class="role-chip ${cls}" style="--rc:${info.color}"><span class="role-chip__glyph" aria-hidden="true">${gameIconSvg(ROLE_ICONS[role])}</span>${esc(info.name)}</span>`;
 }
 
 export function roleGlyph(role: Role, cls = ''): string {
   const info = ROLE_INFO[role];
-  return `<span class="role-glyph ${cls}" style="--rc:${info.color}" aria-hidden="true">${esc(info.glyph)}</span>`;
+  return `<span class="role-glyph ${cls}" style="--rc:${info.color}" aria-hidden="true">${gameIconSvg(ROLE_ICONS[role])}</span>`;
+}
+
+/** Large decorative hero crest (used behind the 3D showcase). */
+export function heroCrest(heroId: HeroId, cls = ''): string {
+  return gameIconSvg(HERO_CREST_ICONS[heroId], cls);
 }
 
 /** 5 pips showing hero difficulty 1-5. */
@@ -119,6 +161,11 @@ export function difficultyPips(level: number, cls = ''): string {
 /** Lozenge seal used as a recurring motif. */
 export function seal(text: string, cls = ''): string {
   return `<span class="seal ${cls}" aria-hidden="true"><span class="seal__txt">${esc(text)}</span></span>`;
+}
+
+/** Seal-shaped tile that carries a line icon instead of a text glyph. */
+export function sealIcon(iconName: keyof typeof ICONS | string, cls = ''): string {
+  return `<span class="seal seal--ico ${cls}" aria-hidden="true"><span class="seal__ico">${ICONS[iconName] ?? ICONS.diamond}</span></span>`;
 }
 
 export function ornament(cls = ''): string {

@@ -511,6 +511,11 @@
   transition: box-shadow 0.25s, background 0.25s;
 }
 
+.dsh-ui-root .menu-link__emblem .ico {
+  width: 17px;
+  height: 17px;
+}
+
 .dsh-ui-root .menu-link__chev {
   grid-area: chev;
   justify-self: end;

@@ -1,16 +1,16 @@
 # 王者峡谷·重燃 — UI 层（`src/ui/**` + `src/styles/**`）
 
-纯 **TypeScript + DOM/CSS** 实现（不依赖 React / Vue / 任何外部字体与图片资源），覆盖：
+纯 **TypeScript + DOM/CSS** 实现（不依赖 React / Vue、外链字体或外链图片/CDN；界面图标为内联 SVG，英雄头像为本地打包 WebP），覆盖：
 
 - **主菜单**：书法鎏金标题「王者峡谷 · 重燃」、英文副标、开始对局 / 英雄图鉴 / 玩法说明 / 设置、版本号与非官方声明；根节点透明叠层，可直接压在宿主全屏 3D 展示场景之上；金青粒子、祥云 / 海水纹 / 巨幅「燃」字水印。
-- **英雄选择**（`.screen-hero-select`）：10 位英雄卡片（徽记头像 / 名称 / 称号 / 定位 / 难度点）、3D 预览占位容器、属性条、被动 + Q/E/R/F 技能（悬停预览、点击固定）、推荐出装（6 件，悬停看详情）、推荐铭文、对局要诀轮换、分路 5 选、铭文 5 选、难度 3 选、`buildLineup` 实时阵容（我方 / 敌方 5v5，可「换一批」）、开始对局。
-- **对局 HUD**（`.screen-game`）：顶栏比分 / 时间 / 双方经济、史诗资源倒计时、兵线 & 防御塔信息、击杀 / 推塔 / 史诗事件播报流、中央公告横幅（首杀 / 推塔 / 暴君 / 主宰 / 胜利等，多公告排队）、左下角 Canvas 小地图、底部英雄面板（头像 / 等级 / 血蓝盾经验 / 增益 / KDA / 补刀 / QWER→**Q/E/R/F** 技能冷却与蓝耗与升级提示 / 普攻就绪环 / 6 格装备 / 金币 / 商店 / 回城）、低血量红边、阵亡遮罩与复活倒计时、回城进度条、伤害飘字容器、技能 / 装备 / 增益 / 经济 tooltip、操作提示。
+- **英雄选择**（`.screen-hero-select`）：10 位英雄卡片（3D 模型渲染头像 / 名称 / 称号 / 定位 / 难度点）、3D 预览容器、属性条、被动 + Q/E/R/F 技能图标（悬停预览、点击固定）、推荐出装（6 件，图标 + 悬停详情）、推荐铭文、对局要诀轮换、分路 5 选（图标）、铭文 5 选（菱形徽章）、难度 3 选、`buildLineup` 实时阵容（我方 / 敌方 5v5，可「换一批」）、开始对局；展示区带英雄徽章水印。
+- **对局 HUD**（`.screen-game`）：顶栏队伍盾徽、比分 / 时间 / 双方经济、史诗资源倒计时、兵线 & 防御塔图标胶囊、击杀 / 推塔 / 史诗事件播报流（英雄头像 / 塔 / 兵 / Boss 图标）、中央公告横幅（首杀 / 推塔 / 暴君 / 主宰 / 胜利等，多公告排队）、左下角 Canvas 小地图（英雄头像标记）、底部英雄面板（头像 / 等级 / 血蓝盾经验 / 图标化增益 / KDA / 补刀 / **Q/E/R/F** 技能图标、冷却与蓝耗与升级提示 / 普攻就绪环 / 6 格图标装备 / 金币 / 商店 / 回城）、低血量红边、阵亡遮罩与复活倒计时、回城进度条、伤害飘字容器、技能 / 装备 / 增益 / 经济 tooltip、操作提示。
 - **对局内浮层**：Tab 按住计分板、P 商店（24 件装备分类 / 价格 / 属性 / 被动 / 购买 / 出售，金币不足 / 已拥有 / 装备栏已满三态）、Esc 暂停菜单（继续 / 设置 / 投降二次确认 / 返回大厅二次确认）。
 - **结算界面**（`.screen-postgame`）：胜利 / 失败主题、MVP（公式公开，可被 `meta.mvpId` 覆盖）、双方 10 人数据表（KDA / 补刀 / 经济 / 输出 / 承伤 / 治疗 / 装备 + 数据条）、再来一局 / 返回大厅。
 - **全局弹窗**：设置（主音量 / 音乐 / 音效、画质 low/medium/high、镜头震动、自动升级、伤害数字、显示帧率、难度；localStorage 持久化）、英雄图鉴（10 位英雄完整技能 / 推荐出装 / 铭文 / 要点）、玩法说明（规则 + 键位 + 难度）。
 - **响应式**：1280×720 / 1440×900 / 1920×1080 桌面布局（≥1700px 自动放大字号与面板）。
 
-> 视觉：深墨蓝 `#050a12 → #13273f` + 鎏金 `#e8c477/#ffe7a8` + 青蓝 `#6fe6ff/#4f9bff` + 赤红 `#ff6262`；KaiTi 书法标题 + 玻璃拟态 + 统一「汉字徽记 + 渐变徽章」图标体系，无 emoji 堆砌。所有样式作用域限定在 `.dsh-ui-root` 下，不污染宿主页面。
+> 视觉：深墨蓝 `#050a12 → #13273f` + 鎏金 `#e8c477/#ffe7a8` + 青蓝 `#6fe6ff/#4f9bff` + 赤红 `#ff6262`；KaiTi 书法标题 + 玻璃拟态 + **115 个 Game Icons（CC BY 3.0）** + 渐变徽章 / 菱形铭文 / 印章式图标；10 张 3D 模型渲染头像；无 emoji 堆砌。所有样式作用域限定在 `.dsh-ui-root` 下，不污染宿主页面。作者与许可见 [docs/icon-credits.md](../../docs/icon-credits.md)。
 
 ---
 
@@ -22,7 +22,9 @@ src/ui/
   types.ts            公共类型：UIOptions / GameUI / UIHost / TooltipContent / MinimapData / DamageNumberKind ...
   helpers.ts          DOM / 格式化 / 技能键位（remapSkillKeys 现为恒等函数，历史兼容）
   storage.ts          settings 读写 / 校验 / 合并（localStorage）
-  art.ts              内联 SVG 图标、头像 / 装备 / 技能 / 铭文徽章、纹样、属性条
+  art.ts              内联功能图标、印章/图标印章、头像与徽章渲染入口（头像 / 装备 / 技能 / 铭文 / 分路）、纹样、属性条
+  gameIcons.ts        Game Icons 强类型映射（10 组 / 115 项）与 gameIconSvg() / gameIconFor() / 作者署名辅助
+  gameIcons.generated.ts  自动生成的 115 个 SVG 内层数据（markup/author/name；勿手改）
   tooltip.ts          全局 hover / focus tooltip（fixed 定位 + 视口夹取）
   tooltips.ts         装备 / 铭文 tooltip 内容构造
   particles.ts        主菜单环境粒子 Canvas
@@ -47,7 +49,10 @@ src/styles/
   postgame.css        结算界面
   demo.css            仅 demo 预览页的合成背景
   host.css            由主程序维护（非本 UI 层产生）
+src/assets/heroes/    10 张 256×256 透明 WebP 英雄头像（由本项目 3D 模型渲染；见 scripts/render-hero-portraits.mjs）
 ```
+
+图标来源清单与作者表在 `scripts/game-icons/`（`selection.json`、`authors.json`），由 `scripts/fetch-game-icons.mjs` 生成 `gameIcons.generated.ts` 与 [docs/icon-credits.md](../../docs/icon-credits.md)；完整第三方声明见 [THIRD_PARTY_NOTICES.md](../../THIRD_PARTY_NOTICES.md)。
 
 `index.ts` 直接 `import` 全部 `src/styles/ui|menu|hero-select|hud|overlays|postgame.css`，主程序只需 `import { createUI } from './ui'`（或 `'./ui/index'`）。
 
@@ -145,7 +150,7 @@ function frame(dt: number) {
 | `container` | `HTMLElement \| string` | UI 根节点挂载处；默认 `#app` → `document.body` |
 | `initialScreen` | `'menu' \| 'heroSelect' \| 'game' \| 'postgame'` | 初始屏，默认 `'menu'` |
 | `initialSettings` | `Partial<GameSettings>` | 覆盖默认 / 本地已存设置（不立即写回本地） |
-| `version` | `string` | 页脚版本号，默认 `GAME_VERSION`（1.0.2） |
+| `version` | `string` | 页脚版本号，默认 `GAME_VERSION`（1.1.0） |
 | `initialHeroId` | `HeroId` | 英雄选择初始英雄，默认 `'houyi'`（后羿） |
 | `heroPreviewHost` | `HTMLElement \| null` | 外部 3D 英雄预览容器；传入后会被移入预览区，替换内置 `#hero-preview-host` |
 | `keyHints` | `Partial<KeyHints>` | 覆写界面按键文案（默认见下） |
@@ -199,7 +204,7 @@ function frame(dt: number) {
   <div class="hs-preview-host" id="hero-preview-host" data-preview-host="internal"></div>
   ```
 
-- 宿主把 Three.js 的 `<canvas>`（或 renderer.domElement）挂到 `#hero-preview-host` 即可；该节点 `position:absolute; inset:0; width/height:100%`，位于 `z-index:2`，UI 的文字信息（角色名 / 台词 / 定位）在 `z-index:4` 覆盖其上，底部与顶部有渐变压暗保证可读性。未挂载时显示内置「全息徽记」占位（旋转法阵 + 英雄汉字）。
+- 宿主把 Three.js 的 `<canvas>`（或 renderer.domElement）挂到 `#hero-preview-host` 即可；该节点 `position:absolute; inset:0; width/height:100%`，位于 `z-index:2`，UI 的文字信息（角色名 / 台词 / 定位）在 `z-index:4` 覆盖其上，底部与顶部有渐变压暗保证可读性。未挂载时显示内置「全息徽记」占位（旋转法阵 + 英雄徽章，Game Icons）。
 - 进入选人页与每次切换英雄都会触发 `onHeroPreviewChange(heroId)`；也可在 `onScreenChange('heroSelect')` 里 `document.getElementById('hero-preview-host')` 自行挂载。
 - 外部容器：`createUI({ heroPreviewHost: el })` 或 `ui.setHeroPreviewHost(el)`；传 `null` 还原。
 
@@ -226,7 +231,7 @@ function frame(dt: number) {
 
 - 底图（离屏缓存）：160×160 世界坐标（`map.ts` 的 `MAP_BOUNDS`），x→右、z→下；蓝方基地左下、红方基地右上；三路（含虚线中心线）、河道、10 个野区营地点、暴君 / 主宰坑、门洞、防御塔基座。
 - 动态层（约 22fps，含玩家金环脉冲）：
-  - 英雄：阵营色圆点 + 汉字徽记；`isPlayer` 或 `id === playerEntityId` 带金色呼吸光环与「玩家」高亮；
+  - 英雄：阵营色圆环 + 3D 模型渲染头像（`Image` 预加载，裁剪进队伍圆环）；`isPlayer` 或 `id === playerEntityId` 带金色呼吸光环与「玩家」高亮；
   - 小兵：阵营色小圆点；
   - 防御塔：阵营色菱形（优先 `snapshot.towers` 存活态；否则按存活 `tower` 单位；再否则按静态 `TOWER_DEFS`）；
   - 水晶：基地处大菱形 + 光晕；
@@ -261,6 +266,15 @@ isPaused() === (screen === 'game') && (商店打开 || 计分板按住 || 暂停
 | 离开 `game` 屏 | 自动清理所有浮层并触发 `onPauseChange(false)`（若此前为暂停） |
 
 > 全局弹窗（设置 / 图鉴 / 玩法说明）在 `game` 屏通过 `ui.openModal(...)` 打开时也计入暂停态；在主菜单 / 选人 / 结算打开时不影响 `isPaused()`。
+
+### 3.7 图标与英雄头像（v1.1.0）
+
+- **统一入口**（`art.ts`）：`heroAva()`、`itemEmblem()`、`skillEmblem()`、`passiveEmblem()`、`arcanaEmblem()`、`roleChip()`、`roleGlyph()`、`heroCrest()`、`sealIcon()`。组件/功能模块不直接拼 SVG；需要新增 UI 时优先调用这些 helper。
+- **图标映射**（`gameIcons.ts`）：`SKILL_ICONS`（50，按 `SkillDef.id`）、`ITEM_ICONS`（24）、`ARCANA_ICONS`（5）、`ROLE_ICONS`（5）、`HERO_CREST_ICONS`（10）、`BUFF_ICONS`（5）、`SHOP_TAB_ICONS`（5）、`GUIDE_ICONS`（6）、`SECTION_ICONS`（3）、`HUD_PILL_ICONS`（2）。`gameIconSvg(id, extraClass?)` 输出 `<svg class="gico …" viewBox="0 0 512 512" fill="currentColor" aria-hidden="true">`；`gameIconFor(record, key, fallback?)` 用于运行时字符串键；`gameIconCredits()` / `gameIconAttribution()` 生成署名文本。
+- **样式**：`gico` 遵循 `currentColor` 与宿主字号；`.emblem__glyph .gico`、`.role-chip__glyph .gico`、`.role-glyph .gico`、`.hc-buff i .gico`、`.hud-infopill__glyph .gico` 等给出各级尺寸；`.emblem` 继续提供渐变底、描边与发光。`emblem--arcana` 的菱形改用 `::before` 绘制，避免裁切图标；`.seal--ico` 将原书法印章容器与线性功能图标组合（品牌/结算印章仍用 `seal()` 保留书法）。
+- **英雄头像**：`HERO_PORTRAITS` 通过 Vite 静态导入 `src/assets/heroes/*.webp`（256×256 RGBA、透明底、12.7–18.5 KB/张，合计 162.1 KB）。`heroAva()` 输出 `<img class="ava__img" data-portrait="<id>">`，`.ava` 的径向渐变与队伍描边仍然保留；头像为装饰图（`alt=""`），相邻英雄名提供可读文本。`minimap.ts` 预加载同名 `Image`，在队伍色圆环内裁剪绘制（`r×0.86`），未加载完成时保留队伍色圆点。
+- **生成与复核**：图标清单在 `scripts/game-icons/selection.json`，作者目录在 `scripts/game-icons/authors.json`；`node scripts/fetch-game-icons.mjs` 生成 `gameIcons.generated.ts`、`docs/icon-credits.md` 与审阅图，并校验映射与清单一致；头像由 `node scripts/render-hero-portraits.mjs` 从现有 3D 模型渲染（`--only=<id>` 可重拍单个）。两份生成物均需与源码一起提交，**不要手改** `gameIcons.generated.ts`。
+- **署名**：图标为 Game Icons（CC BY 3.0 / Zeromancer 部分 CC0），8 位作者完整名单见 [icon-credits.md](../../docs/icon-credits.md)；设置弹窗底部“素材与致谢”与主菜单/选人页脚均展示许可与来源，`THIRD_PARTY_NOTICES.md` 记录整体声明。移除或再分发时必须保留署名。
 
 ---
 
@@ -315,7 +329,7 @@ URL 参数：
 
 - **色板**：底色 `#050a12 / #08111f / #0c1a2e / #13273f`；金 `#e8c477 / #ffe7a8 / #a8752c`；青蓝 `#6fe6ff / #4f9bff`；赤红 `#ff6262 / #ffb3a6`；紫 `#b18cff`；翠 `#7bd88f`；文字 `#eef3f8 / #a7b7cb`。
 - **字体**：标题 KaiTi / STKaiti / Noto Serif SC 回退；正文 Microsoft YaHei / PingFang SC；数字 Bahnschrift / DIN Alternate / Segoe UI。
-- **材质**：玻璃面板 `backdrop-filter: blur(14px)`（大浮层已关闭嵌套 blur 以降低 GPU 开销）；发丝金线、四角回纹、菱形 / 云雷纹 / 海水纹 SVG 纹样；徽记体系 = 渐变圆 / 方 / 菱形底 + 书法汉字，无位图资源。
+- **材质**：玻璃面板 `backdrop-filter: blur(14px)`（大浮层已关闭嵌套 blur 以降低 GPU 开销）；发丝金线、四角回纹、菱形 / 云雷纹 / 海水纹 SVG 纹样；徽记体系 = 渐变圆 / 方 / 菱形底 / 印章底 + Game Icons SVG；英雄头像为本地 WebP；仅品牌/结算印章保留书法字。
 - **层级**（UI 根内）：低血量红边 `z4` → 飘字 `z6` → HUD 主体 `z18-24` → 中央公告 `z32` → 计分板 `z44` → 商店 `z52` → 暂停 `z60` → 全局弹窗 `z160` → toast `z250` → tooltip `z300`。
 - **动效**：入场错峰 Rise / 面板缩放、公告标题逐帧收拢、击杀流滑入、冷却环形遮罩（`--cd` conic-gradient）、升级脉冲、低血呼吸、回城进度、主菜单粒子 + 标题流光 + 扫光；全部在 `prefers-reduced-motion: reduce` 下退化。
 - **响应式**：<1366px 压缩 HUD 字号 / 隐藏次要列（补刀等）；<800px 高度压缩弹窗与镜头间距；≥1700px（1080p）整体放大字号 / 面板尺寸，商店改 4 列，选人页全列放大。
@@ -335,3 +349,5 @@ URL 参数：
 9. **浏览器要求**：现代 Chromium / Edge / Firefox / Safari（使用 `color-mix()`、`:has()`、容器查询单位 `cqw/cqh`、`translate` 独立属性、`backdrop-filter`）。目标桌面端 ≥1280×720；未针对手机竖屏适配。
 10. **未包含**：聊天 / 信号轮盘、观战、回放、账号系统、键位自定义面板（键位文案可通过 `options.keyHints` 覆写）、FPS 绘制（`showFps` 仅保存并由主程序读取）。
 11. **已知演示数据偏差**：`demo.ts` 为纯前端假数据，仅用于预览与测试，数值不代表真实模拟平衡；`hero-preview-host` 在 demo 中为空（展示内置全息占位）。
+12. **图标许可**：115 个界面图标不是项目原创，而是 Game Icons（CC BY 3.0，8 位作者，Zeromancer 部分 CC0）；再分发/修改时须保留 [icon-credits.md](../../docs/icon-credits.md) 与 [THIRD_PARTY_NOTICES.md](../../THIRD_PARTY_NOTICES.md) 的署名和许可链接。图片只从 `src/assets/heroes/` 静态导入，不请求外链；`minimap.ts` 采用 `new Image()` 预加载同一批资源。
+13. **头像来源**：`src/assets/heroes/*.webp` 由本项目 3D 模型渲染，不含官方立绘/第三方人物素材；小地图 26px 尺寸下主要靠轮廓和队伍色环辨认，奖杯/皇冠等独立徽章不替代头像。头像重拍后需复核 `artifacts/hero-portraits-contact.png`，并跑一次 E2E 的图片加载断言。

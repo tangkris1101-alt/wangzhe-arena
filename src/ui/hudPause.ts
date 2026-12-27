@@ -1,7 +1,7 @@
 import { ROLE_INFO, TEAM_LABEL } from '../game/data/constants';
 import { HEROES } from '../game/data/heroes';
 import type { HeroSnapshot, MatchSnapshot, Team } from '../game/sim/types';
-import { ICONS, cornerOrbs, heroAva, seal } from './art';
+import { ICONS, cornerOrbs, heroAva, sealIcon } from './art';
 import { esc, fmtTime } from './helpers';
 import type { HudScreen } from './hud';
 import type { UIHost } from './types';
@@ -42,7 +42,7 @@ export class PauseMenu {
       <div class="pause-panel glass-panel" role="dialog" aria-modal="true" aria-label="对局暂停" tabindex="-1">
         ${cornerOrbs('pn-corners--bright')}
         <header class="pause-head">
-          ${seal('停', 'seal--gold pause-head__seal')}
+          ${sealIcon('pause', 'seal--gold pause-head__seal')}
           <span class="modal-kicker">PAUSED · 对局暂停</span>
           <h2>峡谷暂歇</h2>
           <p>暂停期间对局不会推进，可调整设置，或选择继续、投降与返回大厅。</p>
@@ -104,7 +104,7 @@ export class PauseMenu {
             <div><em>个人战绩</em><b>${hero.kills} / ${hero.deaths} / ${hero.assists}</b></div>
           </div>
         </div>`
-      : `<div class="pause-summary pause-summary--empty glass-inset">${seal('战', 'seal--sm')} <span>等待对局数据…</span></div>`;
+      : `<div class="pause-summary pause-summary--empty glass-inset">${sealIcon('sword', 'seal--sm')} <span>等待对局数据…</span></div>`;
 
     const confirmHtml =
       this.confirm === 'surrender'

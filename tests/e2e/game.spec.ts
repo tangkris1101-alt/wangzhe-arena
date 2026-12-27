@@ -39,6 +39,23 @@ async function waitForGameReady(page: Page): Promise<void> {
   await page.waitForFunction(() => window.__HONOR_ARENA__?.getSnapshot()?.heroes?.length === 10, null, { timeout: 40_000 });
 }
 
+async function expectImagesLoaded(page: Page, selector: string): Promise<void> {
+  const locator = page.locator(selector);
+  await expect
+    .poll(
+      () =>
+        locator.evaluateAll((nodes) =>
+          nodes.length > 0 &&
+          nodes.every((node) => {
+            const img = node as HTMLImageElement;
+            return img.complete && img.naturalWidth > 0;
+          }),
+        ),
+      { timeout: 15_000 },
+    )
+    .toBe(true);
+}
+
 async function startMatchFromMenu(page: Page, heroId?: string): Promise<void> {
   await page.locator('[data-menu="start"]').click();
   await page.waitForSelector('.screen-hero-select.is-active');
@@ -63,11 +80,25 @@ test('完整流程：菜单/图鉴/设置/选人/商店/暂停/计分板/战斗/
   await page.waitForSelector('#dsh-ui-root');
   await assertHardwareRenderer(page);
   await expect(page.locator('.screen-menu.is-active')).toBeVisible();
+  // Navigation emblems are real SVG icons now (no single-character stand-ins).
+  await expect(page.locator('.menu-start__emblem .seal--ico svg')).toHaveCount(1);
+  await expect(page.locator('.menu-link__emblem svg')).toHaveCount(3);
+  expect(
+    await page.locator('.menu-link__emblem, .menu-start__emblem').evaluateAll((nodes) =>
+      nodes.every((node) => (node.textContent ?? '').trim() === ''),
+    ),
+  ).toBe(true);
 
   // --- codex / guide / settings -------------------------------------------
   await page.locator('[data-menu="codex"]').click();
   await expect(page.locator('.modal-layer')).toBeVisible();
   expect(await page.locator('[data-codex-hero]').count()).toBeGreaterThanOrEqual(8);
+  await expectImagesLoaded(page, '.codex-rail__ava img');
+  await expect(page.locator('.codex-rail__ava img')).toHaveCount(10);
+  await expect(page.locator('.codex-rail__ava .gico')).toHaveCount(0);
+  await expect(page.locator('.skill-row__icon .gico')).toHaveCount(5);
+  await expect(page.locator('.codex-item .gico')).toHaveCount(6);
+  await expect(page.locator('.modal-head__seal .seal--ico svg')).toHaveCount(1);
   await page.locator('[data-modal-close]').first().click();
   await expect(page.locator('.modal-layer')).toBeHidden();
 
@@ -75,11 +106,15 @@ test('完整流程：菜单/图鉴/设置/选人/商店/暂停/计分板/战斗/
   await expect(page.locator('.modal-layer')).toBeVisible();
   const guideText = await page.locator('.modal-layer').innerText();
   expect(guideText).toMatch(/Q\s*\/\s*E\s*\/\s*R\s*\/\s*F|Q\/E\/R\/F/);
+  await expect(page.locator('.guide-card__glyph .gico')).toHaveCount(6);
+  await expect(page.locator('.guide-goal__seal .seal--ico svg')).toHaveCount(1);
   await page.keyboard.press('Escape');
   await expect(page.locator('.modal-layer')).toBeHidden();
 
   await page.locator('[data-menu="settings"]').click();
   await expect(page.locator('.modal-layer')).toBeVisible();
+  await expect(page.locator('.set-section__glyph .gico')).toHaveCount(3);
+  await expect(page.locator('.set-credits')).toContainText('Game Icons');
   await page.locator('[data-set-toggle="showDamageNumbers"]').click();
   expect((await page.evaluate(() => window.__HONOR_ARENA__!.getUI()!.getSettings())).showDamageNumbers).toBe(false);
   await page.locator('[data-set-toggle="showDamageNumbers"]').click();
@@ -91,6 +126,15 @@ test('完整流程：菜单/图鉴/设置/选人/商店/暂停/计分板/战斗/
   await expect(page.locator('.screen-hero-select.is-active')).toBeVisible();
   await page.locator('[data-hero-card="daji"]').click();
   await page.waitForFunction(() => window.__HONOR_ARENA__?.getUI()?.getSelectedHeroId() === 'daji');
+  await expectImagesLoaded(page, '.hero-card .ava__img');
+  await expect(page.locator('.hero-card .ava__img')).toHaveCount(10);
+  await expect(page.locator('.hs-skill__emblem .gico')).toHaveCount(5);
+  await expect(page.locator('.lane-chip__glyph .gico')).toHaveCount(5);
+  await expect(page.locator('.arcana-chip__emblem .gico')).toHaveCount(5);
+  await expect(page.locator('.hs-start__seal .seal--ico svg')).toHaveCount(1);
+  expect(
+    await page.locator('.hero-card .ava__img').evaluateAll((nodes) => nodes.every((node) => (node as HTMLImageElement).dataset.portrait)),
+  ).toBe(true);
   const config = await page.evaluate(() => window.__HONOR_ARENA__!.getUI()!.getSelectedConfig());
   expect(config.playerHeroId).toBe('daji');
   expect(config.playerRole).toBe('mid');
@@ -114,10 +158,17 @@ test('完整流程：菜单/图鉴/设置/选人/商店/暂停/计分板/战斗/
   expect(crystalCount).toBe(2);
   const playerId = initial.playerEntityId;
   expect(initial.heroes.find((h) => h.id === playerId)?.heroId).toBe('daji');
+  await expect(page.locator('.hud-team__crest .gico')).toHaveCount(2);
+  await expect(page.locator('.hud-infopill__glyph .gico')).toHaveCount(2);
+  await expect(page.locator('.hc-ability__emblem .gico')).toHaveCount(5);
+  await expectImagesLoaded(page, '.hc-avatar .ava__img');
 
   // --- shop: P opens, buys boots, P closes --------------------------------
   await page.keyboard.press('p');
   await expect(page.locator('.shop-layer')).toBeVisible();
+  await expect(page.locator('.shop-tab__glyph .gico')).toHaveCount(5);
+  await expect(page.locator('.shop-card__icon .gico')).toHaveCount(24);
+  await expect(page.locator('.shop-head__title .seal--ico svg')).toHaveCount(1);
   expect((await page.evaluate(() => window.__HONOR_ARENA__!.getAppState())).paused).toBe(true);
   const goldBefore = await page.evaluate((id) => window.__HONOR_ARENA__!.getSim()!.getEntity(id)!.hp, playerId);
   void goldBefore;
@@ -141,6 +192,8 @@ test('完整流程：菜单/图鉴/设置/选人/商店/暂停/计分板/战斗/
   // --- pause & resume ------------------------------------------------------
   await page.keyboard.press('Escape');
   await expect(page.locator('.pause-layer')).toBeVisible();
+  await expect(page.locator('.pause-head__seal svg')).toHaveCount(1);
+  await expectImagesLoaded(page, '.pause-summary__hero .ava__img');
   expect((await page.evaluate(() => window.__HONOR_ARENA__!.getAppState())).paused).toBe(true);
   await page.locator('button[data-pause-action="resume"]').click();
   await expect(page.locator('.pause-layer')).toBeHidden();
@@ -150,6 +203,8 @@ test('完整流程：菜单/图鉴/设置/选人/商店/暂停/计分板/战斗/
   await page.keyboard.down('Tab');
   await expect(page.locator('.score-layer')).toBeVisible();
   expect(await page.locator('.score-layer').innerText()).toContain('妲己');
+  await expectImagesLoaded(page, '.score-layer .score-hero .ava__img');
+  await expect(page.locator('.score-head .seal--ico svg')).toHaveCount(1);
   await page.keyboard.up('Tab');
   await expect(page.locator('.score-layer')).toBeHidden();
   await page.waitForFunction(() => window.__HONOR_ARENA__!.getAppState().paused === false);
@@ -231,6 +286,8 @@ test('完整流程：菜单/图鉴/设置/选人/商店/暂停/计分板/战斗/
   await expect(page.locator('.screen-postgame.is-active')).toBeVisible({ timeout: 30_000 });
   const postgameText = await page.locator('.screen-postgame').innerText();
   expect(postgameText).toMatch(/失败|惜败/);
+  await expectImagesLoaded(page, '.screen-postgame .ava__img');
+  await expect(page.locator('.pg-mvp__seal .seal--ico svg')).toHaveCount(1);
   await page.screenshot({ path: 'test-results/postgame-defeat.png' });
   await page.locator('[data-pg="menu"]').click();
   await expect(page.locator('.screen-menu.is-active')).toBeVisible();
@@ -252,6 +309,8 @@ test('胜利结算、再来一局与暂停返回大厅', async ({ page }) => {
   await page.evaluate(() => window.__HONOR_ARENA__!.debugWin('blue'));
   await expect(page.locator('.screen-postgame.is-active')).toBeVisible({ timeout: 30_000 });
   expect(await page.locator('.screen-postgame').innerText()).toContain('胜利');
+  await expectImagesLoaded(page, '.screen-postgame .ava__img');
+  await expect(page.locator('.pg-mvp__seal .seal--ico svg')).toHaveCount(1);
   await page.screenshot({ path: 'test-results/postgame-victory.png' });
 
   await page.locator('[data-pg="restart"]').click();

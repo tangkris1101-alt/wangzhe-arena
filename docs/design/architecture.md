@@ -1,7 +1,7 @@
 # 架构设计 · Architecture
 
 > **项目**：王者峡谷 · 重燃（Honor Arena: Reforged）— 5v5 网页 MOBA 复刻，非官方同人学习项目  
-> **文档版本**：v1.0（2026-12-27）· 对应代码快照：`src/` 85 个 TS（53,942 行）+ 9 个 CSS（10,314 行），`tests/` 3,009 行  
+> **文档版本**：v1.1（2026-12-27）· 对应代码快照：`src/` 88 个 TS（55,495 行，含 742 行自动生成图标数据）+ 9 个 CSS（10,545 行），`tests/` 3,109 行  
 > **权威基线**：若本文与代码不一致，以 `src/game/data/**`、`src/game/sim/**`、`src/main.ts` 为准。相关文档：[玩法设计](./game-design.md) · [美术方向](./art-direction.md) · [平衡](./balance.md) · [测试](./testing.md) · [部署](./deployment.md) · [路线图](./roadmap.md)
 
 ---
@@ -325,7 +325,7 @@ AIController（controller.ts）
 | 场景 | `terrain.ts`（约 3,400 行）、`props.ts`（约 2,900 行） | 160×160 地面、动态河道水面、石质三路、桥梁、基地城墙/门、塔座、Boss 坑、116 阻挡物 + 90 边界树、草丛/花/碎石；暖阳 + 薄雾的日间峡谷氛围。 |
 | 展示台 | `showcase.ts` | 菜单与选人：单个英雄置于符文台，Bloom、三点补光、浮尘、光环；低/中/高共用质量档。 |
 
-> 风格定位是 **原创程序化高细节风格化模型**（多部件、分层材质、骨骼动画、自发光与 rim light），不是写实 3A 资产；全部几何/贴图在运行时由代码生成，无外部模型或图片。
+> 风格定位是 **原创程序化高细节风格化模型**（多部件、分层材质、骨骼动画、自发光与 rim light），不是写实 3A 资产；全部 3D 几何与场景贴图在运行时由代码生成，无外部模型或场景贴图（UI 图标与头像另见 §7.3）。
 
 ### 6.3 画质档位（`QUALITY_PRESETS`）
 
@@ -346,12 +346,12 @@ AIController（controller.ts）
 - 实体与效果上限：每队存活小兵 45（`maxMinionsPerTeam`）、弹道 160、区域 80（生成时淘汰最旧）；`cleanup()` 每 tick 回收死亡小兵/失效弹道/失效区域。
 - 渲染：几何按 `(heroId, team)` 缓存；实例化批绘制草/花/碎石/树；静态阴影；低画质关闭 Bloom/阴影/点光并降分辨率、裁剪装饰与远处实体；HUD 80ms 节流；`World.update` 只驱动少量着色器时间/灯光呼吸。
 - AI：每帧 O(1) 计时；完整思考按难度 0.14–0.55s 间隔；团队协调器 ~0.3s；A* 由模拟层缓存（0.45s 重算 + 堵路侧移）。
-- 构建：`manualChunks` 将 `three` 拆为独立 chunk；`chunkSizeWarningLimit: 1800`；`build.target: 'es2022'`；生产无 sourcemap。产物约 1.8 MB（gzip ≈ 483 kB）。
-- **GPU 基准**（`npm run bench:gpu`，RTX 3070 + ANGLE D3D11，Chromium headless，1440×900，16s 采样，固定 `autoQuality=0`）：首次基准为极致 55.52 fps / 18.0ms / 模拟 0.99×；完成 v1.0.1 优化后在空闲环境复测 **59.2–59.6 fps**（p95 16.7–16.8ms、模拟 1.00×）；1080p 极致 56.46 fps、1440×900@2× 56.38 fps、均衡 55.84 fps、流畅 57.47 fps（前次）。整帧多 pass（含阴影/Bloom）约 1,246–1,258 draw calls / 147 万三角（high）、1,247 / 129 万（medium）、661–666 / 51 万（low）；`renderer.info` 的统计口径与单 pass 几何量不同。
+- 构建：`manualChunks` 将 `three` 拆为独立 chunk；`chunkSizeWarningLimit: 1800`；`build.target: 'es2022'`；生产无 sourcemap。v1.1.0 产物约 2.05 MB（117 模块；JS gzip 554.5 kB + CSS gzip 35.0 kB + 头像 WebP 162.1 kB）；其中图标内联使应用 JS 增加约 76.7 kB gzip。
+- **GPU 基准**（`npm run bench:gpu`，RTX 3070 + ANGLE D3D11，Chromium headless，1440×900，16s 采样，固定 `autoQuality=0`）：首次基准为极致 55.52 fps / 18.0ms / 模拟 0.99×；完成 v1.0.1 优化后在空闲环境复测 **59.2–59.6 fps**（p95 16.7–16.8ms、模拟 1.00×）；v1.1.0 接入图标/头像后复测 **59.91 fps / 16.7ms / 1.00×**（1,231 calls / 1,462,442 三角）。1080p 极致 56.46 fps、1440×900@2× 56.38 fps、均衡 55.84 fps、流畅 57.47 fps（前次）。整帧多 pass（含阴影/Bloom）约 1,246–1,258 draw calls / 147 万三角（high）、1,247 / 129 万（medium）、661–666 / 51 万（low）；`renderer.info` 的统计口径与单 pass 几何量不同。
 - **启动、首波与跨区域优化**（RTX 3070 / 极致，空闲）：点击开始到可操作由约 7.8 秒无反馈冻结改为首局约 10–12 秒带进度加载（含全图实体预热；1440×900 实测 12.2s、4K 画布 11.3s）；复用渲染器后重开/大厅再开约 2.0 秒；0:10 首波卡顿由约 783ms（另有 0:20 约 200ms）降到单次约 50–83ms。v1.0.2 修复首次进入河道/红方基地/野区的 267–612ms 卡死：4K 画布瞬移遍历全图 60.2 fps、首帧后无 >40ms 长帧（修复前 45.9 fps、最长 612ms）。CPU Profile 显示冷启动 61.6% 时间在 `getProgramInfoLog`（着色器编译）。完整对比与实现见 [testing.md](./testing.md) §6.4。
 - **自适应画质**：开局 5 秒后每 0.5s 采样 `realFps`；连续 3 次 < 35 且页面可见、未暂停、自动监控开启时，按 high→medium→low 降一档，toast 告知并持久化设置；手动改画质后本局关闭自动监控；`?autoQuality=0` 关闭（基准脚本固定使用）。注意：只依据本机 FPS，无法识别远程桌面/后台抢占，自动降档可能由外部负载触发；未做 CI 断言（用 CDP CPU 节流手工验证）。
 - **软件渲染基准**（`node scripts/benchmark.mjs`，1440×900、SwiftShader、low）：优化前 1.66 fps / 帧耗时 602ms / 模拟速度 0.44×；优化后 **2.74–2.9 fps / 345–365ms / 0.92–0.94×**。软件渲染仍远低于真实 GPU，但回退路径可用，且模拟追帧接近实时。
-- **GPU 测试链路**：`npm run test:e2e:gpu` 通过 [`playwright.gpu.config.ts`](../../playwright.gpu.config.ts) 以 ANGLE 调用硬件 GPU，用例内断言 `WEBGL_debug_renderer_info` 不是 SwiftShader/llvmpipe；RTX 3070 上 2/2 通过（最近 26.9s + 14.5s），并覆盖加载遮罩、重开与大厅再次开局；耗时随冷编译/并发负载波动（约 0.5–2 分钟）。`--gpu` 基准若仍检测到软件渲染会以非零码失败。CI 的 GitHub 托管 runner 无 GPU，默认配置继续强制 SwiftShader 验证回退路径。
+- **GPU 测试链路**：`npm run test:e2e:gpu` 通过 [`playwright.gpu.config.ts`](../../playwright.gpu.config.ts) 以 ANGLE 调用硬件 GPU，用例内断言 `WEBGL_debug_renderer_info` 不是 SwiftShader/llvmpipe；RTX 3070 上 2/2 通过（最近 30.7s + 14.2s），并覆盖加载遮罩、重开与大厅再次开局；v1.1.0 起同时断言图标 SVG、英雄头像加载与全部导航/技能/商店页签图标；耗时随冷编译/并发负载波动（约 0.5–2 分钟）。`--gpu` 基准若仍检测到软件渲染会以非零码失败。CI 的 GitHub 托管 runner 无 GPU，默认配置继续强制 SwiftShader 验证回退路径。
 - 当前仍没有 CI FPS 门禁；可用 `getAppState().fps`/`loop`/`quality`/`loading`、DevTools 与基准脚本观测。完整 GPU 数据与命令见 [testing.md §6.2](./testing.md) 与 [scripts/README.md](../../scripts/README.md)。
 
 ### 6.5 加载、预热与跨局复用（v1.0.1 / v1.0.2）
@@ -380,7 +380,9 @@ AIController（controller.ts）
 | `postgame.ts` | 结算：胜负标题/副标题、MVP、双方数据表、玩家高亮、再来一局/返回大厅；`computeHeroRating` / `computeMvp`。 |
 | `minimap.ts` | Canvas 小地图：地形/三路/河道/塔/营地/Boss/英雄/视野框。 |
 | `modals.ts` | 设置（音量、画质、镜头震动、自动升级、伤害数字、显示 FPS、默认难度、恢复默认）、英雄图鉴（10 英雄 + 技能 + 推荐出装/铭文 + 故事；含全部 24 件装备速查）、玩法说明（键位、规则、节奏、技巧）。 |
-| `art.ts` | 纯 SVG 图标、英雄/技能/装备/铭文徽记与头像（以汉字印记 + 角色主色为视觉语言）；不加载图片。 |
+| `art.ts` | 徽章/头像渲染入口：`heroAva()` 输出 3D 模型渲染的 WebP 头像（`HERO_PORTRAITS`），`itemEmblem()`/`skillEmblem()`/`passiveEmblem()`/`arcanaEmblem()`/`roleChip()`/`roleGlyph()` 调用 Game Icons；`seal()` 保留书法印章，`sealIcon()` 输出印章式图标；另含原创线性 `ICONS`、纹样、水印与属性条。 |
+| `gameIcons.ts` | **图标映射与渲染层**：`SKILL_ICONS`（50）、`ITEM_ICONS`（24）、`ARCANA_ICONS`（5）、`ROLE_ICONS`（5）、`HERO_CREST_ICONS`（10）、`BUFF_ICONS`（5）、`SHOP_TAB_ICONS`（5）、`GUIDE_ICONS`（6）、`SECTION_ICONS`（3）、`HUD_PILL_ICONS`（2），`gameIconSvg()` / `gameIconFor()` 输出带 `gico` 类的内联 SVG；另导出作者与署名辅助函数。 |
+| `gameIcons.generated.ts` | **自动生成**的 115 个 Game Icons 数据（`markup`/`author`/`name`）；由 `scripts/fetch-game-icons.mjs` 生成，勿手改。 |
 | `storage.ts` | 设置读写：`normalizeSettings` 对不可信输入做类型与范围校验；`resolveInitialSettings` 默认 ← localStorage ← URL 覆盖；写失败静默降级。 |
 | `tooltip.ts` / `tooltips.ts` | 悬停提示（英雄/技能/装备/铭文/操作键位），`data-tip` 委托。 |
 | `particles.ts` | 菜单背景浮尘粒子（Canvas 2D）。 |
@@ -392,6 +394,16 @@ AIController（controller.ts）
 **暂停语义**：对局中只要商店、计分板（按住 Tab）、暂停菜单或弹窗任一打开，`ui.isPaused()` 为真；宿主停止模拟步进与输入，音乐压低至 35%，渲染 `dt=0`；关闭后恢复。`Escape` 优先关闭商店 → 关闭暂停 → 关闭弹窗；`P` 不受暂停菜单影响；`Tab` 在按住期间暂停。窗口失焦/隐藏自动收起计分板；页面隐藏自动打开暂停菜单。
 
 **设置项**（`DEFAULT_SETTINGS`）：`masterVolume 0.8`、`musicVolume 0.45`、`sfxVolume 0.8`、`quality 'high'`、`cameraShake true`、`autoLevel true`、`showDamageNumbers true`、`showFps false`、`difficulty 'normal'`；存储键 `wangzhe-arena:settings:v1`，另有 `tutorial:v1`、`record:v1` 预留。
+
+### 7.3 图标、英雄头像与署名（v1.1.0）
+
+- **数据流**：`src/game/data/**` 中的技能/装备/铭文/分路定义保持单一事实来源；`src/ui/gameIcons.ts` 以 id 为键映射到 Game Icons 图标名，并负责输出内联 SVG。`art.ts` 中的各类 `*Emblem()` / `roleChip()` / `heroAva()` 是 UI 各屏唯一入口，避免各模块自行拼图标。
+- **映射覆盖**：50 个技能（10 被动 + 40 主动，按 `SkillDef.id`）、24 件装备、5 套铭文、5 个分路、10 个英雄徽章、5 个增益（含默认）、5 个商店页签、6 张玩法指南卡、3 个设置分区、2 个 HUD 胶囊；`scripts/fetch-game-icons.mjs` 校验映射与 `scripts/game-icons/selection.json` 完全一致（10 个对象 / 115 项）。
+- **渲染与样式**：`gameIconSvg()` 输出 `<svg class="gico" viewBox="0 0 512 512" fill="currentColor" aria-hidden="true">`；所有内层路径只用 `currentColor`/`none`。`ui.css` 提供 `.gico` 基线、`.emblem__glyph .gico`、`.role-chip__glyph .gico` 等尺寸规则；各容器仍负责底色、渐变、边框与发光。`emblem--arcana` 的菱形底改为 `::before` 伪元素，图标不再被 `clip-path` 裁切；`.seal--ico` 让印章容器复用原创线性图标。
+- **英雄头像**：`scripts/render-hero-portraits.mjs` 使用 Vite + Playwright（硬件 WebGL/ANGLE）在 `scripts/portraits.html` 中加载 `createHeroModel(heroId, 'blue')`，待机后按每个英雄的头部/头饰取景，输出 1024² 透明渲染 → 256×256 WebP（`src/assets/heroes/<heroId>.webp`）。`art.ts` 通过 Vite 静态导入并导出 `HERO_PORTRAITS`；`heroAva()` 输出 `<img class="ava__img">`，`minimap.ts` 在小地图中按队伍色圆环裁剪绘制同一头像（`Image` 预加载，加载失败时保留队伍色圆点）。`scripts/render-hero-portraits.mjs --only=<id>` 可单独重拍；脚本在检测到 SwiftShader/llvmpipe 时失败。
+- **小地图**：英雄标记半径提升到 6.6/5.2（玩家/其他，按画布缩放），头像裁剪进 `r×0.86` 的圆形；外围仍保留队伍色/玩家金色脉冲环与顶部定位点，因此即使头像缩小仍能识别阵营与玩家。
+- **无障碍与兼容**：装饰性图标一律 `aria-hidden="true"`；带操作含义的按钮保留文字或 `aria-label`；头像为装饰图（`alt=""`）且被相邻英雄名包围。`prefers-color-scheme` 未参与；图标是内联 SVG，不依赖外链字体或图标 CDN。
+- **署名与许可**：图标来自 [Game Icons](https://game-icons.net)（CC BY 3.0；Zeromancer 标注 CC0），逐图标作者/来源见 [icon-credits.md](../icon-credits.md)，总声明见 [THIRD_PARTY_NOTICES.md](../../THIRD_PARTY_NOTICES.md)；游戏内“设置 → 素材与致谢”显示作者与许可。重构/新增图标时须更新 `scripts/game-icons/selection.json`、重跑 `node scripts/fetch-game-icons.mjs`，并同步 `docs/icon-credits.md`。
 
 ---
 
@@ -420,7 +432,7 @@ AIController（controller.ts）
 
 `MatchSimulation` 另有 `debugDamage`、`debugKill`、`debugSetTime`、`debugSetLevel`、`debugAddGold`、`debugResetCooldowns`、`debugSpawnMonster`、`debugSpawnMinion`，用于单测与复现。单测工具函数见 `tests/unit/sim.test.ts`、`ai.test.ts` 顶部。
 
-- 开发辅助脚本（`scripts/` 目前仅保留 5 个文件）：`scripts/capture-screenshots.mjs`（8 张 1440×900 截图）、`scripts/verify-online.mjs`（线上冒烟）、`scripts/benchmark.mjs`（默认 SwiftShader 低画质 A/B；`--gpu` 为真实 GPU 基准）、`scripts/smoke.mjs`、`scripts/README.md`。历史开发脚本（perf-inspect / e2e-flow / debug-time / ui-check / screenshot / `src/ui/_debug*` 等）已清理；性能观测改用 `getAppState().fps`/`loop` + DevTools + benchmark。
+- 开发辅助脚本（`scripts/`）：`capture-screenshots.mjs`（8 张 1440×900 截图）、`verify-online.mjs`（线上冒烟）、`benchmark.mjs`（默认 SwiftShader 低画质 A/B；`--gpu` 为真实 GPU 基准）、`smoke.mjs`、`fetch-game-icons.mjs`（图标拉取/校验/生成署名与审阅图）、`render-hero-portraits.mjs` + `portraits.html/js`（3D 模型头像棚拍）、`game-icons/`（图标选择与作者表）、`README.md`。历史开发脚本（perf-inspect / e2e-flow / debug-time / ui-check / screenshot / `src/ui/_debug*` 等）已清理；性能观测改用 `getAppState().fps`/`loop` + DevTools + benchmark。
 - 复现一局：`await __HONOR_ARENA__.startMatch({ seed: 42, playerHeroId: 'daji', playerRole: 'mid', difficulty: 'normal' })`，或在单测中 `new MatchSimulation({...}); createAIController(sim, 'normal', 42); for (...) { sim.step(1/30); ai.update(1/30); }`。
 - 日志：初始化失败/对局启动失败走 `console.error` 并在界面上给出中文错误/Toast；E2E 断言 0 `pageerror` 与 0 `console.error`。
 
@@ -433,8 +445,8 @@ AIController（controller.ts）
 1. **数据**：在 `src/game/data/heroes.ts` 增加 `HeroDef`（id、名称、定位/副定位、难度、颜色、背景、属性与成长、被动、4 个 `SkillDef`、推荐出装/铭文/要诀），并在 `HeroId` 类型、`HERO_IDS`、`lineup` 偏好中登记；确保每个定位至少 2 位英雄（`data.test.ts` 校验）。
 2. **技能**：若为全新机制，在 `src/game/sim/skills.ts` 的 `executeSkill` 增加 `case '<skillId>'`（使用 `SkillCastContext`、`ctx.damage/heal/applyStatus/spawnProjectile/spawnArea/startDash/startChannel` 等原语）；常规伤害/位移/控制可仅靠 `SkillDef` 字段与现有处理器。同步补 `sim.test.ts` 技能用例。
 3. **模型**：在 `render/models/heroes/` 新建构建函数，并在 `render/models/heroes.ts` 的 `HERO_SPECS` 与 `HERO_MODEL_INFO` 登记（含实测三角数）；否则使用回退模型。
-4. **AI 与 UI**：检查 `ai/skills.ts` 的 `skillOrderFor`、`SkillDef.ai` 提示是否合理；UI 头像/技能徽记由 `art.ts` 以数据驱动，一般无需改；新增定位需扩展 `Role`、`ROLE_ORDER`、`ROLE_INFO` 与 `getLaneForRole`。
-5. **验证与文档**：跑 `npm run lint && npm run typecheck && npm run test && npm run build`；更新 [game-design](./game-design.md)、[balance](./balance.md) 与 `docs/research/heroes.md` 的对照说明。注意：10 英雄全不重复的阵容约束建立在 10 位英雄基础上，新增英雄需同步调整 `buildLineup`/测试（当前实现以 10 人 5v5 为前提）。
+4. **AI 与 UI**：检查 `ai/skills.ts` 的 `skillOrderFor`、`SkillDef.ai` 提示是否合理；UI 头像/技能徽记由 `art.ts` 与 `gameIcons.ts` 以数据驱动；新增英雄需在 `scripts/game-icons/selection.json` 增加 5 个技能/被动映射与 `heroCrest`，重跑 `node scripts/fetch-game-icons.mjs`，并在 `scripts/render-hero-portraits.mjs` 的 `HERO_IDS`、`src/ui/art.ts` 的 `HERO_PORTRAITS` 登记后渲染头像；新增定位需扩展 `Role`、`ROLE_ORDER`、`ROLE_INFO` 与 `getLaneForRole` 及 `ROLE_ICONS`。新增英雄名册会改变现有“10 人 5v5”前提，需同步调整 `buildLineup`/测试。
+5. **验证与文档**：跑 `npm run lint && npm run typecheck && npm run test && npm run build`；更新 [game-design](./game-design.md)、[balance](./balance.md)、[icon-credits](../icon-credits.md) 与 `docs/research/heroes.md` 的对照说明。注意：10 英雄全不重复的阵容约束建立在 10 位英雄基础上，新增英雄需同步调整 `buildLineup`/测试（当前实现以 10 人 5v5 为前提）。
 
 ### 10.2 新增装备 / 铭文 / 数值调整
 
@@ -473,13 +485,13 @@ AIController（controller.ts）
 | 技能全 1 级开局 | 无解锁等级门槛；F 仅 3 级 | 前期爆发更高、节奏更快；与官方成长曲线不同 |
 | 模拟层单文件较大 | `match.ts` ~4,800 行、`skills.ts` ~1,300 行 | 规则集中、便于保证一致性；后续可按职责拆分（伤害/经济/建筑/野区） |
 | 固定步长 1/30 | 模拟精度与性能折中；渲染位置用指数平滑跟随模拟位置（未用 `prevPos` 做严格插值，属可改进项） | 手感流畅；极低帧率下最多追 12 步（累加器上限 0.75s），超出后丢弃时间债；若需更细腻的 60fps 运动可改为 `prevPos→pos` 按累加器 alpha 插值 |
-| 构建体积 | 约 1.8 MB（three 620 kB + 应用 1.01 MB JS + 189 kB CSS） | 静态托管可接受；后续可按需加载模型/压缩资源 |
+| 构建体积 | 约 2.05 MB（three 620 kB + 应用 1.17 MB JS + 191 kB CSS + 162 kB 头像 WebP） | 静态托管可接受；图标内联 + 头像使首次下载增加约 240 kB（gzip 约 112 kB）；后续可按需加载图标/模型或压缩资源 |
 | 首局编译 | 首次进入需编译并预热全图约 122 个着色器程序与 40 个实体视图，约 10–12 秒；重开复用缓存约 2 秒 | 已用加载遮罩与进度替代无反馈冻结，并消除首访新区域卡死；若需进一步缩短可合并材质/程序变体或做构建期着色器缓存 |
-| 软件渲染慢 | 默认 E2E 与截图依赖 SwiftShader | CI E2E 约 2–4 分钟、截图每张数秒；RTX 3070 GPU E2E 约 0.5–2 分钟（最近 41.4 秒；受冷编译/并发负载影响）；可用 `npm run test:e2e:gpu` 在本地硬件验收 |
+| 软件渲染慢 | 默认 E2E 与截图依赖 SwiftShader | CI E2E 约 2–4 分钟、截图每张数秒；RTX 3070 GPU E2E 约 0.5–2 分钟（最近 44.9 秒；受冷编译/并发负载影响）；可用 `npm run test:e2e:gpu` 在本地硬件验收 |
 | GPU 不随 CI | GitHub 托管 runner 无 GPU；RTX 3070 的 GPU E2E/基准为本地实测 | CI 持续验证软件回退；真实硬件性能记录在 [testing.md](./testing.md) §6.2/§6.4；如需自动门禁需自托管 GPU runner |
 | 帧率对负载敏感 | 同机其它 GPU/CPU 任务或远程桌面串流可显著拉低 FPS；自适应降档只看应用 FPS | 基准需在空闲环境复测并注明负载；卡顿排查先看后台负载/远程环境；可用 `?autoQuality=0` 固定档位 |
 | Lint 告警 | 0 error / 39 warning（未使用变量等；随清理递减） | 不阻断 CI；可逐步清理 |
-| 测试范围 | 单测覆盖 sim/AI/数据/阵容；E2E 2 条主流程（SwiftShader + 可选 GPU）；RTX 3070 GPU 实测 | 视觉回归、跨浏览器、集显/移动端性能、长时间稳定性（20:00 突然死亡 → 水晶爆破的整局）仍以手工/CI 为主；后续补 |
+| 测试范围 | 单测覆盖 sim/AI/数据/阵容；E2E 2 条主流程（SwiftShader + 可选 GPU）；v1.1.0 添加图标/头像 DOM 与加载断言；RTX 3070 GPU 实测 | 图标审阅图与头像接触表为人工检查；视觉回归、跨浏览器、集显/移动端性能、长时间稳定性（20:00 突然死亡 → 水晶爆破的整局）仍以手工/CI 为主；后续补 |
 | 平衡验证 | 基于设计基线与启发式，无大规模线上数据 | 需要本地自动对局统计/遥测后再调（见 [balance.md](./balance.md)） |
 
 ---

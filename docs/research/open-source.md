@@ -1,22 +1,29 @@
 # 开源项目与素材许可清单
 
 > **项目**：王者峡谷 · 重燃（Honor Arena: Reforged）  
-> **文档版本**：v1.1（2026-12-27；补记 LICENSE/THIRD_PARTY_NOTICES 计划、运行时依赖与原创美术/音频）  
+> **文档版本**：v1.1（2026-12-27；研究阶段快照 + v1.1.0 图标/头像补记）  
 > **范围**：本项目实际使用的开源依赖、可参考的 MOBA/游戏开源项目、可用的 CC0/开放素材来源、许可兼容性与合规建议。  
 > **核验方式**：`package.json`、`node_modules/*/package.json`、GitHub API `license` 字段、各站点许可页（检索于 2026-12-26；许可计划更新于 2026-12-27）。  
 > **重要说明**：本文不是法律意见；正式发行前请由法务/合规人员复核。许可以各项目 `LICENSE` 原文为准。
 
 ---
 
+> **v1.1.0 补记（2026-12-27，晚于本研究的早期核对）**
+>
+> - `LICENSE`（MIT）与 `THIRD_PARTY_NOTICES.md` 已落地；运行时依赖仍仅 `three`（MIT）。
+> - 界面新增 **115 个 Game Icons**（CC BY 3.0；8 位作者，Zeromancer 部分 CC0），逐项署名见 [icon-credits.md](../icon-credits.md)；来源清单在 `scripts/game-icons/`。
+> - 10 张英雄头像由本项目 3D 模型渲染为本地 WebP（`src/assets/heroes/`），不是第三方人物素材；3D 模型/地形/特效/音频仍为原创程序化生成。
+> - 下文 §0、§1、§4.1、§7.2 中“尚未落地/无第三方素材/无署名义务”等表述保留了研究阶段上下文，**当前状态以本补记与 `THIRD_PARTY_NOTICES.md` 为准**。
+
 ## 0. 摘要
 
 - 本项目 `package.json` 声明 **MIT** 许可。**根目录将新增 `LICENSE`（MIT）与 `THIRD_PARTY_NOTICES.md`**（计划于发布前落地；截至 2026-12-27 尚未在当前工作区看到这两个文件，详见 1.3 节）。
 - **运行时依赖只有 1 个**：`three`（Three.js）0.188.0，MIT；**无其他运行时依赖**。
 - **开发依赖**：Vite（MIT）、Vitest（MIT）、Playwright（Apache-2.0）、TypeScript（Apache-2.0）、ESLint（MIT）、typescript-eslint（MIT）、@types/*（MIT）、globals（MIT）、@eslint/js（MIT）等；版本以 `package.json`/`package-lock.json` 为准。
-- **美术/音频均为原创程序化生成，当前未使用任何第三方美术/音频/字体素材**：`public/` 下仅有原创 `favicon.svg`；3D 模型/地形/特效为程序化生成（[terrain.ts](../../src/game/render/models/terrain.ts) 等），音效/音乐为 Web Audio 程序化合成（[audio.ts](../../src/game/audio.ts) 明确“zero third-party audio assets”）。因此目前没有 CC0/CC-BY 素材的署名义务，但也没有素材来源清单。
+- **美术/音频（v1.1.0 现状）**：3D 模型/地形/特效、音效/音乐、`public/favicon.svg` 与品牌印章为原创程序化生成（[terrain.ts](../../src/game/render/models/terrain.ts)、[audio.ts](../../src/game/audio.ts) 等）；**UI 图标为 115 个 Game Icons（CC BY 3.0，8 位作者）**，英雄头像由本项目 3D 模型渲染。因此存在 CC BY 3.0 署名义务，已通过 [icon-credits.md](../icon-credits.md)、`THIRD_PARTY_NOTICES.md` 与游戏内“素材与致谢”履行。
 - **可参考的开源 MOBA 项目**：Claude of Legends（MIT）、Voidfall（MIT）、NexusEngine（MIT）、NKGMobaBasedOnET（MIT 代码）、3DMoba（Apache-2.0）等；**AGPL**（MFTR、LeagueSandbox）与**无许可**（Rift Clash）项目仅可阅读参考，不可复制代码/素材。
 - **素材许可要点**：Kenney/Poly Haven/ambientCG 为 CC0；OpenGameArt/Freesound 逐项许可；**Quaternius 自 2026-08-28 起改为 QAL v1.0，不再是 CC0**；Google Fonts 的 Noto Sans SC 为 OFL 1.1。
-- **最大风险**：① `LICENSE` 与 `THIRD_PARTY_NOTICES.md` 尚待落地（已计划新增，发布前需确认）；② 英雄名/技能名/地图名涉及《王者荣耀》知识产权；③ 参考项目中的 AGPL/无许可代码不可复用；④ 若后续引入素材，需逐项记录许可与署名。
+- **最大风险**：① 英雄名/技能名/地图名涉及《王者荣耀》知识产权；② 参考项目中的 AGPL/无许可代码不可复用；③ 新增 UI 图标/头像时必须保留 Game Icons 署名、许可链接与来源记录；④ 不得把官方立绘/技能图标替换进来。
 
 ---
 
@@ -54,7 +61,7 @@ README.md                   # 【建议】项目说明 + 非官方声明 + 许�
 | `LICENSE` | **根目录将新增**（MIT） | 与 `package.json` 的 `"license": "MIT"` 一致；包含 MIT 全文、版权人/年份；发布前落地 |
 | `THIRD_PARTY_NOTICES.md` | **根目录将新增** | 至少包含运行时依赖 `three`（MIT）的版权与许可；开发依赖（Vite/Vitest/ESLint/typescript-eslint 等 MIT，Playwright/TypeScript Apache-2.0）按第 2 节保留许可/NOTICE |
 | 运行时依赖 | **仅 `three.js`（MIT）** | 无其他运行时依赖；见 2.1 节 |
-| 美术 | **全部原创/程序化生成** | 地形、模型、特效、UI 图形等由代码生成（`terrain.ts` 等）；不下载/不内嵌官方素材；`public/` 仅原创 `favicon.svg` |
+| 美术 | 3D/场景/特效等原创程序化生成；UI 图标为 Game Icons（CC BY 3.0，v1.1.0） | 地形、模型、特效由代码生成（`terrain.ts` 等）；头像由自有 3D 模型渲染；不下载/不内嵌官方素材；`public/` 仅原创 `favicon.svg` |
 | 音频 | **全部原创/程序化生成** | Web Audio 合成（`audio.ts` 明确 zero third-party audio assets）；无第三方音效/音乐采样 |
 | 字体 | 系统字体栈 | 当前未打包第三方字体；若后续引入 Noto Sans SC 等 OFL 字体，需附带 OFL 许可与版权声明 |
 | 素材清单 | 待补充 `ASSETS.md` | 当前可注明“全部原创/程序化”；后续引入素材时逐项登记来源/许可/署名 |
@@ -157,12 +164,13 @@ README.md                   # 【建议】项目说明 + 非官方声明 + 许�
 | 素材类型 | 当前来源 | 是否第三方 | 说明 |
 |---|---|---|---|
 | 3D 模型/场景/特效 | 程序化生成（Three.js 几何体/材质/粒子） | 否 | 原创代码生成；[terrain.ts](../../src/game/render/models/terrain.ts) 注释明确“All art is procedural”；以 `src/game/render/**` 为准 |
-| 2D UI/图标 | 原创 SVG/CSS/Canvas | 否 | `public/favicon.svg` 为原创；UI 图标可能为字形/程序化 |
+| 2D UI/图标 | 原创线性 SVG/品牌印章 + 115 个 Game Icons（CC BY 3.0） | 部分是 | UI 图标来自 [Game Icons](https://game-icons.net)（8 位作者，逐项署名见 [icon-credits.md](../icon-credits.md)）；功能图标、印章、纹样与 favicon 为原创 |
+| 英雄头像 | 本项目 3D 模型渲染（256×256 WebP） | 否 | `src/assets/heroes/`，由 `scripts/render-hero-portraits.mjs` 生成；非官方立绘/第三方人物图 |
 | 音效/音乐 | 程序化 Web Audio | 否 | [audio.ts](../../src/game/audio.ts) 注释明确“Fully procedural audio … zero third-party audio assets”；未使用采样素材 |
 | 字体 | 系统字体栈 | 否 | 未打包 Noto Sans SC 等字体文件 |
 | 图片/视频 | 无 | 否 | 文档仅链接官方/社区页面，不下载素材 |
 
-> 结论：**当前无第三方素材署名义务**；但建议建立 `ASSETS.md`，明确“全部原创/程序化”，并在未来引入素材时逐项登记。
+> 结论（v1.1.0）：除 Game Icons（CC BY 3.0）外无第三方美术/音频素材；已建立 `THIRD_PARTY_NOTICES.md` 与 `docs/icon-credits.md`，明确来源、作者、许可与署名方式。未来新增素材时继续逐项登记。
 
 ### 4.2 可用素材来源（未使用，供后续参考）
 
@@ -297,9 +305,9 @@ Get-ChildItem -Force | Select-Object Name
 | `public/` 文件 | 仅 `favicon.svg`（659 bytes） |
 | 运行时依赖 | **仅** `three@0.188.0`（MIT） |
 | 开发依赖 | 见 2.2；全部为 MIT/Apache-2.0（传递依赖含 MPL-2.0 的 lightningcss） |
-| 第三方美术/音频 | 未发现；**全部原创/程序化生成**（`terrain.ts`、`audio.ts`） |
+| 第三方美术/音频 | UI 图标：Game Icons（CC BY 3.0，8 位作者，[icon-credits.md](../icon-credits.md)）；其余美术/音频全部原创/程序化生成（`terrain.ts`、`audio.ts`）；头像为自有模型渲染 |
 | 参考项目许可 | 见第 3 节；AGPL/无许可项目已标注 |
-| 许可计划 | 根目录将新增 `LICENSE`（MIT）与 `THIRD_PARTY_NOTICES.md`（2026-12-27 确认；发布前落地） |
+| 许可与署名 | `LICENSE`（MIT）、`THIRD_PARTY_NOTICES.md`、`docs/icon-credits.md` 与游戏内“素材与致谢”均已落地 |
 
 ### 7.3 建议的自动化
 
@@ -327,7 +335,7 @@ Get-ChildItem -Force | Select-Object Name
 | 参考 AGPL 项目 | 中 | MFTR/LeagueSandbox 为 AGPL | 仅阅读；不复制代码 |
 | 参考无许可项目 | 中 | Rift Clash 无许可 | 仅阅读；不复制代码/素材 |
 | Quaternius 许可变更 | 中 | 2026-08-28 起 QAL，非 CC0 | 以官网当前许可为准；不标 CC0 |
-| 素材来源不清 | 中 | 当前无第三方素材，但无清单 | 建立 `ASSETS.md` |
+| 素材来源 | 低（v1.1.0 已登记） | 115 个 UI 图标来自 Game Icons（CC BY 3.0，8 位作者），已登记于 [icon-credits.md](../icon-credits.md)；其余原创/程序化 | 保留署名与 `THIRD_PARTY_NOTICES.md`；新增素材继续逐项登记 |
 | 传递依赖许可 | 低–中 | lightningcss 为 MPL-2.0 | 不修改其源码；保留许可；CI 审计 |
 | 字体许可 | 低 | 当前用系统字体 | 若打包 Noto Sans SC，附 OFL |
 | 链接/版本漂移 | 低 | 官方/社区链接可能失效 | 定期复核；以代码为准 |

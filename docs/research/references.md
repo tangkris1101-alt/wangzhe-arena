@@ -177,7 +177,7 @@
 | P7 | 视频 | Bilibili V1–V15 | 见 6.1 节 | 视频画面/封面参考 | UP 主版权；仅链接 | `web_search 命中` |
 | P8 | 官网 | 王者荣耀官网 | https://pvp.qq.com/ | 首页视觉/活动图 | 官方版权；仅链接 | `web_search 命中` |
 
-> **使用原则**：本项目美术为原创/程序化生成（[terrain.ts](../../src/game/render/models/terrain.ts)、[audio.ts](../../src/game/audio.ts) 等），**不复制、不下载、不内嵌**上述图片/视频；如需参考构图、配色或氛围，仅做人工观察，不描图、不截取素材进仓库。官方英雄立绘/皮肤图/技能图标均不进入本项目。
+> **使用原则**：本项目 3D 美术为原创/程序化生成（[terrain.ts](../../src/game/render/models/terrain.ts)、[audio.ts](../../src/game/audio.ts) 等），**不复制、不下载、不内嵌**上述图片/视频；如需参考构图、配色或氛围，仅做人工观察，不描图、不截取素材进仓库。官方英雄立绘/皮肤图/技能图标均不进入本项目。v1.1.0 的 UI 图标来自开放图标库 [Game Icons](https://game-icons.net)（CC BY 3.0，逐项署名见 [icon-credits.md](../icon-credits.md)），英雄头像由本项目 3D 模型渲染，与上述官方图片无关。
 
 ---
 

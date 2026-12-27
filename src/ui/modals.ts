@@ -16,10 +16,11 @@ import {
   ornament,
   passiveEmblem,
   roleChip,
-  seal,
+  sealIcon,
   skillEmblem,
   difficultyPips,
 } from './art';
+import { GUIDE_ICONS, SECTION_ICONS, gameIconSvg } from './gameIcons';
 import { esc, fmtTime, remapSkillKeys } from './helpers';
 import type { ModalName, UIHost } from './types';
 
@@ -57,7 +58,7 @@ function renderSettings(settings: GameSettings): string {
   return `
     <div class="modal-panel glass-panel modal-panel--settings" role="dialog" aria-modal="true" aria-labelledby="modal-title-settings">
       <header class="modal-head">
-        <div class="modal-head__seal">${seal('设', 'seal--sm seal--gold')}</div>
+        <div class="modal-head__seal">${sealIcon('gear', 'seal--sm seal--gold')}</div>
         <div class="modal-head__txt">
           <span class="modal-kicker">SYSTEM · 系统设置</span>
           <h2 class="modal-title" id="modal-title-settings">设置</h2>
@@ -67,14 +68,14 @@ function renderSettings(settings: GameSettings): string {
       ${ornament('orn--sm')}
       <div class="modal-body settings-body">
         <section class="set-section">
-          <div class="set-section__head"><span class="set-section__glyph">音</span><div><h3>音频</h3><em>AUDIO</em></div></div>
+          <div class="set-section__head"><span class="set-section__glyph">${gameIconSvg(SECTION_ICONS.audio)}</span><div><h3>音频</h3><em>AUDIO</em></div></div>
           ${sliderRow('主音量', '全局音量总开关', 'masterVolume', settings.masterVolume)}
           ${sliderRow('音乐', '大厅与对局背景音乐', 'musicVolume', settings.musicVolume)}
           ${sliderRow('音效', '技能、播报与界面音效', 'sfxVolume', settings.sfxVolume)}
         </section>
 
         <section class="set-section">
-          <div class="set-section__head"><span class="set-section__glyph">画</span><div><h3>画面</h3><em>DISPLAY</em></div></div>
+          <div class="set-section__head"><span class="set-section__glyph">${gameIconSvg(SECTION_ICONS.display)}</span><div><h3>画面</h3><em>DISPLAY</em></div></div>
           <div class="set-block">
             <div class="set-block__label"><b>画质</b><span>影响渲染精度、阴影、泛光与粒子密度</span></div>
             <div class="seg seg--3" role="group" aria-label="画质">
@@ -94,7 +95,7 @@ function renderSettings(settings: GameSettings): string {
         </section>
 
         <section class="set-section">
-          <div class="set-section__head"><span class="set-section__glyph">战</span><div><h3>玩法</h3><em>GAMEPLAY</em></div></div>
+          <div class="set-section__head"><span class="set-section__glyph">${gameIconSvg(SECTION_ICONS.gameplay)}</span><div><h3>玩法</h3><em>GAMEPLAY</em></div></div>
           ${switchRow('自动升级', '开启后升级自动加点；关闭后用 Ctrl+Q/E/R/F 手动升级', 'autoLevel', settings.autoLevel)}
           <div class="set-block">
             <div class="set-block__label"><b>人机难度</b><span>影响人机反应速度、技能命中率与进攻欲望</span></div>
@@ -110,6 +111,7 @@ function renderSettings(settings: GameSettings): string {
             <p class="set-block__hint">${esc(DIFFICULTY_INFO[settings.difficulty].description)}</p>
           </div>
         </section>
+        <p class="set-credits"><b>素材与致谢</b> 图标来自 <a href="https://game-icons.net/" target="_blank" rel="noopener noreferrer">Game Icons</a>（CC BY 3.0，作者：Lorc、Delapouite、Skoll、Carl Olsen、Sbed、Willdabeast、Zeromancer、Caro Asercion）；英雄头像由本项目 3D 模型渲染，其余美术与音频为原创程序化生成。</p>
       </div>
       <footer class="modal-foot">
         <span class="modal-foot__note">${icon('check')} 更改即时生效，并已保存到本地</span>
@@ -128,7 +130,7 @@ function renderCodex(heroId: HeroId): string {
     const h = HEROES[id];
     const active = id === hero.id;
     return `<button type="button" class="codex-rail__item ${active ? 'is-active' : ''}" data-codex-hero="${id}" style="--hc:${h.color}" aria-pressed="${active}">
-      <span class="codex-rail__ava">${esc(h.glyph)}</span>
+      <span class="codex-rail__ava">${heroAva(id, 'sm')}</span>
       <span class="codex-rail__name">${esc(h.name)}</span>
       <span class="codex-rail__role">${esc(ROLE_INFO[h.role].name)}</span>
     </button>`;
@@ -166,7 +168,7 @@ function renderCodex(heroId: HeroId): string {
   return `
     <div class="modal-panel glass-panel modal-panel--codex" role="dialog" aria-modal="true" aria-labelledby="modal-title-codex">
       <header class="modal-head">
-        <div class="modal-head__seal">${seal('鉴', 'seal--sm seal--gold')}</div>
+        <div class="modal-head__seal">${sealIcon('book', 'seal--sm seal--gold')}</div>
         <div class="modal-head__txt">
           <span class="modal-kicker">HERO CODEX · 英雄图鉴</span>
           <h2 class="modal-title" id="modal-title-codex">峡谷群英</h2>
@@ -177,7 +179,7 @@ function renderCodex(heroId: HeroId): string {
         <nav class="codex-rail" aria-label="英雄列表">${rail}</nav>
         <div class="codex-detail" data-codex-detail style="--hc:${hero.color};--ha:${hero.accent}">
           <div class="codex-hero">
-            <div class="codex-hero__ava">${heroAva(hero.id, 'xl')}<span class="codex-hero__glyphbg" aria-hidden="true">${esc(hero.glyph)}</span></div>
+            <div class="codex-hero__ava">${heroAva(hero.id, 'xl')}</div>
             <div class="codex-hero__head">
               <div class="codex-hero__kicker">
                 ${hero.roles.map((r) => roleChip(r, 'role-chip--sm')).join('')}
@@ -213,44 +215,44 @@ function renderCodex(heroId: HeroId): string {
 }
 
 function renderGuide(): string {
-  const cards: { glyph: string; color: string; title: string; en: string; body: string }[] = [
+  const cards: { icon: keyof typeof GUIDE_ICONS; color: string; title: string; en: string; body: string }[] = [
     {
-      glyph: '图',
+      icon: 'map',
       color: '#6fe6ff',
       title: '地图与分路',
       en: 'MAP & LANES',
       body: `王者峡谷为三路对称战场：<b>对抗路</b>（上路）、<b>中路</b>与<b>发育路</b>（下路），河道从左下斜贯右上。五人各司其职：对抗路牵制、打野控野游走、中路支援、发育路输出、游走保护。<br/>蓝方基地位于左下，红方基地位于右上。`,
     },
     {
-      glyph: '兵',
+      icon: 'minion',
       color: '#e8c477',
       title: '兵线与经济',
       en: 'MINIONS & GOLD',
       body: `首波兵线在 <b>${fmtTime(MATCH.firstWaveTime)}</b> 出发，此后每 <b>${MATCH.waveInterval} 秒</b>一波；每 ${MATCH.siegeEvery} 波附带一辆攻城车。补刀与小兵附近的队友共享金币和经验，另有每秒被动金币。击杀英雄、推塔、清野都能拉开经济差。`,
     },
     {
-      glyph: '塔',
+      icon: 'tower',
       color: '#ffcf6b',
       title: '防御塔与水晶',
       en: 'TOWERS & CRYSTAL',
       body: `每方三路各三座塔：<b>外塔 → 内塔 → 高地塔</b>，需按顺序击破；任一路高地塔告破后，敌方水晶才会解除保护。防御塔优先攻击小兵，但若你在塔下攻击敌方英雄，防御塔会立刻转火。连续命中同一英雄伤害会递增。`,
     },
     {
-      glyph: '野',
+      icon: 'jungle',
       color: '#7bd88f',
       title: '野区与史诗资源',
       en: 'JUNGLE & BOSSES',
       body: `野区营地于 <b>${fmtTime(MATCH.firstCampTime)}</b> 首次刷新：蔚蓝石像、绯红石像、山豪与赤甲。河道两处首领在 <b>${fmtTime(MATCH.firstBossTime)}</b> 登场：<b>暴君</b>与<b>主宰</b>，击杀后为全队提供持续增益，主宰还会召唤先锋推进兵线。`,
     },
     {
-      glyph: '技',
+      icon: 'skills',
       color: '#b18cff',
       title: '技能与升级',
       en: 'SKILLS & LEVELS',
       body: `每位英雄拥有 1 个被动与 4 个主动技能，对应按键 <b>Q / E / R / F</b>（槽位 0-3），终极技能需要达到相应等级并投入技能点。等级上限 ${MATCH.maxLevel} 级。开启自动升级后，升级时自动分配技能点；关闭后按 <b>Ctrl+Q/E/R/F</b> 手动升级，升级后别忘记分配技能点。`,
     },
     {
-      glyph: '装',
+      icon: 'items',
       color: '#ff8a6b',
       title: '装备与商店',
       en: 'ITEMS & SHOP',
@@ -261,7 +263,7 @@ function renderGuide(): string {
   return `
     <div class="modal-panel glass-panel modal-panel--guide" role="dialog" aria-modal="true" aria-labelledby="modal-title-guide">
       <header class="modal-head">
-        <div class="modal-head__seal">${seal('卷', 'seal--sm seal--gold')}</div>
+        <div class="modal-head__seal">${sealIcon('compass', 'seal--sm seal--gold')}</div>
         <div class="modal-head__txt">
           <span class="modal-kicker">HOW TO PLAY · 玩法说明</span>
           <h2 class="modal-title" id="modal-title-guide">峡谷生存指南</h2>
@@ -271,7 +273,7 @@ function renderGuide(): string {
       ${ornament('orn--sm')}
       <div class="modal-body guide-body">
         <div class="guide-goal">
-          <div class="guide-goal__seal">${seal('胜', 'seal--gold')}</div>
+          <div class="guide-goal__seal">${sealIcon('trophy', 'seal--gold')}</div>
           <div class="guide-goal__txt">
             <h3>胜负目标</h3>
             <p>5V5 团队对抗。与队友协作，沿三路推进并摧毁敌方防御塔，最终击碎敌方<b>水晶</b>即可获胜；自己的水晶被摧毁或全队投降则失败。<br/>对局进行到 <b>${fmtTime(MATCH.suddenDeathTime)}</b> 进入终局时刻，双方水晶保护解除，比赛必定分出胜负。</p>
@@ -282,7 +284,7 @@ function renderGuide(): string {
           ${cards
             .map(
               (c) => `<article class="guide-card" style="--ec:${c.color}">
-                <div class="guide-card__head"><span class="guide-card__glyph">${esc(c.glyph)}</span><div><h4>${esc(c.title)}</h4><em>${esc(c.en)}</em></div></div>
+                <div class="guide-card__head"><span class="guide-card__glyph">${gameIconSvg(GUIDE_ICONS[c.icon])}</span><div><h4>${esc(c.title)}</h4><em>${esc(c.en)}</em></div></div>
                 <p>${c.body}</p>
               </article>`,
             )
