@@ -847,10 +847,12 @@
 }
 
 .dsh-ui-root .hud-banner.is-show .hud-banner__core {
+  will-change: transform, opacity;
   animation: bannerCore 0.42s var(--ease-out) both;
 }
 
 .dsh-ui-root .hud-banner.is-show .hud-banner__title {
+  will-change: transform, opacity;
   animation: bannerTitle 0.62s var(--ease-spring) both;
 }
 
@@ -2590,12 +2592,10 @@
   from {
     opacity: 0;
     transform: scaleX(0.76);
-    filter: blur(4px);
   }
   to {
     opacity: 1;
     transform: scaleX(1);
-    filter: blur(0);
   }
 }
 
@@ -2603,17 +2603,13 @@
   0% {
     opacity: 0;
     transform: scale(1.35);
-    letter-spacing: 0.4em;
-    filter: blur(6px);
   }
   60% {
     opacity: 1;
-    filter: blur(0);
   }
   100% {
     opacity: 1;
     transform: scale(1);
-    letter-spacing: 0.14em;
   }
 }
 

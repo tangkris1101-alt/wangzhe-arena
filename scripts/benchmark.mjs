@@ -25,6 +25,7 @@ const angle = flag('angle') ?? process.env.BENCH_ANGLE ?? (process.platform === 
 const target = new URL(process.env.BENCH_URL ?? 'http://127.0.0.1:4173/');
 const quality = flag('quality') ?? process.env.BENCH_QUALITY ?? target.searchParams.get('quality') ?? (gpu ? 'high' : 'low');
 target.searchParams.set('quality', quality);
+target.searchParams.set('autoQuality', '0');
 const url = target.toString();
 const sampleMs = Number(process.env.BENCH_MS ?? 12000);
 const [vw, vh] = (process.env.BENCH_VIEWPORT ?? '1440x900').split('x').map(Number);
@@ -94,6 +95,7 @@ console.log(JSON.stringify({
   deviceScaleFactor,
   sampleSeconds: elapsed,
   frames,
+  actualQuality: after.state.quality,
   realFps: Number(fps.toFixed(2)),
   simSeconds: Number(simDelta.toFixed(2)),
   simSpeed: Number((simDelta / elapsed).toFixed(2)),

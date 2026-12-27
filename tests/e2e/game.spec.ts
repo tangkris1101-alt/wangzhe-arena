@@ -11,6 +11,8 @@ import { expect, test, type Page } from '@playwright/test';
  * (`window.__HONOR_ARENA__`) to observe the authoritative simulation state.
  * `npm run test:e2e:gpu` runs the same suite on the host GPU and additionally
  * asserts that WebGL is hardware-backed (not a silent SwiftShader fallback).
+ * Match start shows a host loading overlay; it must disappear once the match
+ * is ready, and returning to the lobby must keep the renderer reusable.
  */
 
 test.describe.configure({ mode: 'serial' });
@@ -45,7 +47,9 @@ async function startMatchFromMenu(page: Page, heroId?: string): Promise<void> {
     await page.waitForFunction((id) => window.__HONOR_ARENA__?.getUI()?.getSelectedHeroId() === id, heroId);
   }
   await page.locator('[data-hs="start"]').click();
+  await expect(page.locator('#match-loading.is-visible')).toBeVisible({ timeout: 10_000 });
   await waitForGameReady(page);
+  await expect(page.locator('#match-loading.is-visible')).toHaveCount(0);
 }
 
 test('完整流程：菜单/图鉴/设置/选人/商店/暂停/计分板/战斗/投降/结算', async ({ page }) => {
@@ -99,7 +103,9 @@ test('完整流程：菜单/图鉴/设置/选人/商店/暂停/计分板/战斗/
 
   // --- start match ---------------------------------------------------------
   await page.locator('[data-hs="start"]').click();
+  await expect(page.locator('#match-loading.is-visible')).toBeVisible({ timeout: 10_000 });
   await waitForGameReady(page);
+  await expect(page.locator('#match-loading.is-visible')).toHaveCount(0);
   const initial = await page.evaluate(() => window.__HONOR_ARENA__!.getSnapshot()!);
   expect(initial.heroes).toHaveLength(10);
   expect(initial.towers).toHaveLength(18);
@@ -250,6 +256,7 @@ test('胜利结算、再来一局与暂停返回大厅', async ({ page }) => {
 
   await page.locator('[data-pg="restart"]').click();
   await waitForGameReady(page);
+  await expect(page.locator('#match-loading.is-visible')).toHaveCount(0);
   const state = await page.evaluate(() => window.__HONOR_ARENA__!.getAppState());
   expect(state.screen).toBe('game');
   expect(state.paused).toBe(false);
@@ -261,5 +268,23 @@ test('胜利结算、再来一局与暂停返回大厅', async ({ page }) => {
   await page.locator('[data-pause-action="confirm-return"]').click();
   await expect(page.locator('.screen-menu.is-active')).toBeVisible();
   await page.waitForTimeout(600);
+
+  // Lobby → second match reuses the warm renderer (no page reload) and must
+  // still mount a fresh match with a visible canvas/HUD.
+  await page.locator('[data-menu="start"]').click();
+  await expect(page.locator('.screen-hero-select.is-active')).toBeVisible();
+  await page.locator('[data-hs="start"]').click();
+  await waitForGameReady(page);
+  await expect(page.locator('#match-loading.is-visible')).toHaveCount(0);
+  const secondMatch = await page.evaluate(() => ({
+    state: window.__HONOR_ARENA__!.getAppState(),
+    heroes: window.__HONOR_ARENA__!.getSnapshot()!.heroes.length,
+    stageActive: document.querySelector('#game-stage')?.classList.contains('is-active') ?? false,
+  }));
+  expect(secondMatch.state.screen).toBe('game');
+  expect(secondMatch.state.loading).toBe(false);
+  expect(secondMatch.heroes).toBe(10);
+  expect(secondMatch.stageActive).toBe(true);
+
   expect(pageErrors, pageErrors.join('\n')).toEqual([]);
 });

@@ -1381,6 +1381,79 @@ export class VFXManager {
     };
   }
 
+  /**
+   * Build a temporary, representative set of projectile and ground-area
+   * materials. The renderer draws it during the warm-up render so the first
+   * arrow / skill / telegraph does not stall on a cold shader program or
+   * texture upload. The group stays hidden until the renderer is disposed so
+   * Three.js keeps those programs cached; the textures remain shared with real
+   * effects.
+   */
+  createPrewarmGroup(): THREE.Group {
+    const group = new THREE.Group();
+    group.name = 'vfx-prewarm';
+
+    const glowMat = new THREE.SpriteMaterial({
+      map: this.glowTexture,
+      color: '#ffffff',
+      transparent: true,
+      opacity: 0.85,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      toneMapped: false,
+    });
+    const glow = new THREE.Sprite(glowMat);
+    glow.position.set(0, 1.3, 0);
+    glow.scale.setScalar(0.35);
+    group.add(glow);
+
+    const shapes: ProjectileShape[] = ['arrow', 'orb', 'wave', 'rocket', 'heart', 'note', 'flame', 'spear', 'petal', 'bomb', 'bullet', 'beam'];
+    shapes.forEach((shape, i) => {
+      const mat = new THREE.SpriteMaterial({
+        map: createShapeTexture(shape),
+        color: '#ffffff',
+        transparent: true,
+        opacity: 0.8,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        toneMapped: false,
+      });
+      const sprite = new THREE.Sprite(mat);
+      sprite.position.set(-2.75 + (i % 6) * 1.1, 1.6 + Math.floor(i / 6) * 0.45, 0.4);
+      sprite.scale.setScalar(0.32);
+      group.add(sprite);
+    });
+
+    const areas: AreaShape[] = ['circle', 'ring', 'field', 'meteor', 'heal', 'burn', 'petal', 'gold', 'ice', 'void', 'storm', 'airstrike'];
+    areas.forEach((shape, i) => {
+      const mat = new THREE.MeshBasicMaterial({
+        map: createAreaTexture(shape),
+        color: '#ffffff',
+        transparent: true,
+        opacity: 0.25,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+        toneMapped: false,
+      });
+      const disc = new THREE.Mesh(this.ringGeo, mat);
+      disc.rotation.x = -Math.PI / 2;
+      disc.position.set(-3.0 + (i % 6) * 1.15, 0.08, -1.2 - Math.floor(i / 6) * 1.1);
+      disc.scale.setScalar(0.42);
+      group.add(disc);
+    });
+
+    return group;
+  }
+
+  disposePrewarmGroup(group: THREE.Group): void {
+    group.traverse((obj) => {
+      const material = (obj as THREE.Mesh | THREE.Sprite).material as THREE.Material | undefined;
+      if (material) material.dispose();
+    });
+    group.removeFromParent();
+  }
+
   dispose(): void {
     this.reset();
     this.glowPool.dispose();

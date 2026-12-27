@@ -42,6 +42,8 @@ npm run bench:gpu     # 可选（需本机 GPU）：高画质帧率/模拟速度
 5. `npx playwright test`
 6. （有独立显卡时可选）`npm run test:e2e:gpu` 与 `npm run bench:gpu`；改动渲染/画质路径时请记录前后数据。
 
+性能采样请在空闲机器上进行（关闭其它无头浏览器/渲染/编译任务与远程桌面串流）；`scripts/benchmark.mjs` 会固定 `?autoQuality=0`。若改动画面/加载流程，请同时验证首次加载遮罩、重开（约 2 秒）与 0:10 首波无长卡顿。
+
 保持模拟层与渲染层解耦：玩法规则写入 `sim/`，表现层只读取状态与消费 `SimEvent`。
 新增英雄时，请同时更新 `data/heroes.ts`、`sim/skills.ts`（若技能有特殊机制）、
 `render/models/heroes*`、测试与文档。

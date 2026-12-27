@@ -4,7 +4,7 @@ import path from 'node:path';
 
 const outDir = path.resolve('docs/screenshots');
 fs.mkdirSync(outDir, { recursive: true });
-const url = process.env.SHOT_URL ?? 'http://127.0.0.1:4173/?quality=high';
+const url = process.env.SHOT_URL ?? 'http://127.0.0.1:4173/?quality=high&autoQuality=0';
 
 const browser = await chromium.launch({
   headless: true,

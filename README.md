@@ -76,7 +76,7 @@ npm run check         # lint + typecheck + unit + build
 npm run ci            # check + Playwright（等价于 CI 门禁）
 ```
 
-**URL 参数**（便于低配机 / 自动化测试）：`?quality=low|medium|high`、`?difficulty=easy|normal|hard`，例如 `http://127.0.0.1:5173/?quality=low&difficulty=hard`。检测到软件渲染器（SwiftShader 等）时会自动降为“流畅”画质。
+**URL 参数**（便于低配机 / 自动化测试）：`?quality=low|medium|high`、`?difficulty=easy|normal|hard`、`?autoQuality=0`（关闭低帧率自动降档，基准测试使用），例如 `http://127.0.0.1:5173/?quality=low&difficulty=hard`。检测到软件渲染器（SwiftShader 等）时会自动降为“流畅”画质。
 
 更完整的运行、部署与排障说明见 [部署文档](./docs/design/deployment.md)。
 
@@ -163,6 +163,7 @@ npm run ci            # check + Playwright（等价于 CI 门禁）
 - **英雄选择**：10 英雄卡片、3D 预览、分路、5 套铭文、3 档难度、实时阵容（“换一批”）、技能/被动/推荐出装/要诀。
 - **对局 HUD**：顶栏（击杀比分、经济、对局时间、野怪倒计时）、小地图（英雄 / 塔 / 野怪 / 视野框）、技能栏（冷却、法力、等级、被动层数）、装备栏、金币、商店、计分板、暂停、回城、阵亡与低血量提示、伤害数字、击杀播报、公告、操作提示。
 - **结算**：胜/负标题与用时、MVP（透明评分公式）、双方 10 人数据表（KDA / 补刀 / 金币 / 伤害 / 承伤 / 治疗 / 出装）、再来一局、返回大厅。
+- **加载与自适应性能**：进入对局时显示分阶段加载遮罩并预热场景着色器；渲染器、几何/材质缓存与着色器程序跨局复用。首次冷编译约 8–10 秒，重新开局/返回大厅再开约 2 秒；开局 5 秒后若连续约 1.5 秒平均 FPS < 35，自动降低一档画质并提示，手动改回后本局不再自动调整，`?autoQuality=0` 可关闭。
 
 更多规则细节见 [玩法设计文档](./docs/design/game-design.md)。
 
@@ -208,22 +209,22 @@ npm run ci            # check + Playwright（等价于 CI 门禁）
 
 | 检查 | 结果（2026-12-27） |
 |---|---|
-| `npm run lint` | 通过：0 errors，40 warnings（未使用变量等非阻断告警；随代码清理递减）。 |
+| `npm run lint` | 通过：0 errors，39 warnings（未使用变量等非阻断告警；随代码清理递减）。 |
 | `npm run typecheck` | 通过。 |
-| `npm run test` | **93 / 93 通过**：`sim.test.ts` 67、`ai.test.ts` 12、`data.test.ts` 10、`lineup.test.ts` 4（约 31–35 秒）。 |
-| `npm run build` | 通过：105 模块；产物约 1.8 MB（`three` 619.96 kB / 154.09 kB gzip、`index` 1,000.90 kB / 295.39 kB gzip、CSS 186.90 kB / 34.27 kB gzip）。 |
-| `npx playwright test` | **2 / 2 通过**（约 2–4 分钟，视机器负载；Chromium headless + SwiftShader，生产构建 preview）。 |
-| `npm run test:e2e:gpu` | **2 / 2 通过**（本机 RTX 3070 + ANGLE D3D11：25.1s + 11.0s；测试内断言 WebGL 确为硬件渲染）。 |
+| `npm run test` | **93 / 93 通过**：`sim.test.ts` 67、`ai.test.ts` 12、`data.test.ts` 10、`lineup.test.ts` 4（约 30–47 秒，视机器负载）。 |
+| `npm run build` | 通过：105 模块；产物约 1.8 MB（`three` 619.96 kB / 154.09 kB gzip、`index` 1,008.23 kB / 297.56 kB gzip、CSS 188.82 kB / 34.64 kB gzip）。 |
+| `npx playwright test` | **2 / 2 通过**（约 2–4 分钟，最近本地 3.3 分钟；Chromium headless + SwiftShader，生产构建 preview）。 |
+| `npm run test:e2e:gpu` | **2 / 2 通过**（本机 RTX 3070 + ANGLE D3D11；含加载遮罩、重开与大厅再开局；测试内断言 WebGL 确为硬件渲染；耗时随冷编译/并发负载波动）。 |
 | GitHub Actions CI | **全绿**：[GitHub Actions CI](https://github.com/tangkris1101-alt/wangzhe-arena/actions/workflows/ci.yml)。 |
 | 在线部署验证 | 通过：菜单 → 选人 3D 预览 → 对局（10 英雄 / 18 塔）→ 胜利结算，0 console error。 |
 
 **CI 工作流**（[`.github/workflows/ci.yml`](./.github/workflows/ci.yml)）：`npm ci` → `lint` → `typecheck` → `test` → `build` → 安装 Chromium → `npx playwright test`；上传 Playwright 报告与 `dist` 产物（14 天）。**部署工作流**（[`.github/workflows/deploy.yml`](./.github/workflows/deploy.yml)）：push 到 `main` 或手动触发，构建后发布到 GitHub Pages。
 
-E2E 覆盖：菜单 / 图鉴 / 玩法说明 / 设置开关、选人（妲己 + 实时阵容 + 3D 预览挂载）、开局 10 英雄/18 塔/10 野怪/2 水晶、商店购买、暂停/恢复、Tab 计分板、WASD 移动、右键移动、回城、技能释放、左键普攻造成伤害、投降 → 失败结算 → 返回大厅、`debugWin('blue')` → 胜利结算 → 再来一局 → 暂停返回大厅；并断言 **0 pageerror / 0 console.error**。测试细节与手工验收清单见 [测试文档](./docs/design/testing.md)。
+E2E 覆盖：菜单 / 图鉴 / 玩法说明 / 设置开关、选人（妲己 + 实时阵容 + 3D 预览挂载）、开局 10 英雄/18 塔/10 野怪/2 水晶、加载遮罩显示并在对局就绪后隐藏、商店购买、暂停/恢复、Tab 计分板、WASD 移动、右键移动、回城、技能释放、左键普攻造成伤害、投降 → 失败结算 → 返回大厅、`debugWin('blue')` → 胜利结算 → 再来一局 → 暂停返回大厅 → 大厅再次开局（复用渲染器）；并断言 **0 pageerror / 0 console.error**。测试细节与手工验收清单见 [测试文档](./docs/design/testing.md)。
 
 **GPU 测试路径**：`npm run test:e2e:gpu` 使用 [`playwright.gpu.config.ts`](./playwright.gpu.config.ts)，以 ANGLE（Windows 为 D3D11）调用本机 GPU 跑同一套用例，并读取 `WEBGL_debug_renderer_info` 断言不是 SwiftShader/llvmpipe；日志会打印实际渲染器。GitHub 托管的 CI runner 没有 GPU，因此默认 `npx playwright test` 仍固定 SwiftShader 验证软件回退路径，CI 保持全绿。
 
-> ⚠️ 默认 E2E 使用 SwiftShader 软件渲染，资源占用较高；本地重跑时建议不要与截图 / 其他浏览器任务并发，CI 已配置 2 次重试与 300s 用例超时。有独立显卡时可用 `npm run test:e2e:gpu`（约 36 秒）。
+> ⚠️ 默认 E2E 使用 SwiftShader 软件渲染，资源占用较高；本地重跑时建议不要与截图 / 其他浏览器任务并发，CI 已配置 2 次重试与 300s 用例超时。有独立显卡时可用 `npm run test:e2e:gpu`（独占约 1 分钟，冷编译或并发负载下可能到 1–2 分钟）。
 
 ---
 
@@ -285,12 +286,15 @@ E2E 覆盖：菜单 / 图鉴 / 玩法说明 / 设置开关、选人（妲己 + �
 
 - **目标平台**：桌面版现代浏览器（Chrome / Edge 优先，需 WebGL 2 与硬件加速）；Firefox 理论可用但未纳入 CI 自动化；移动端触控尚未实现（见 [路线图](./docs/design/roadmap.md)）。
 - **画质分级**：流畅（pixelRatio 0.65、粒子 32%、草 25%、无阴影/Bloom/点光、低画质装饰裁剪）、均衡（1.25、阴影+Bloom）、极致（2.0、阴影+Bloom）；自动检测 SwiftShader / llvmpipe 等软件渲染器并降为“流畅”，软件渲染低画质进一步以 0.4875× 渲染 3D（DOM HUD 仍为原生分辨率）。
-- **性能优化**：相机距离裁剪（>62 格隐藏实体视图）、低画质隐藏树冠高光/芦苇/野花/蘑菇/灌木/卵石/路缘石等实例化装饰、模拟追帧（最多 12 步/帧、累加器上限 0.75s）；每队小兵上限 45、弹道上限 160、区域效果上限 80；HUD 快照 12.5 次/秒；几何按（英雄, 队伍）缓存共享；对象统一 `dispose()`。
-- **GPU 实测（RTX 3070 · ANGLE D3D11）**：Chromium headless、1440×900 下，极致 55.5 fps（18.0ms、模拟速度 0.99×）、1080p 极致 56.5 fps、1440×900@2× 像素比 56.4 fps；均衡 55.8 fps、流畅 57.5 fps。全部接近 60Hz 垂直同步，高画质未出现明显掉帧。运行 `npm run bench:gpu`；`--quality=low|medium|high` 可切换档位，`BENCH_DPR=2` 可测高 DPI。
-- **GPU E2E**：`npm run test:e2e:gpu` 在 RTX 3070 上 **2 / 2 通过**（25.1s + 11.0s），测试内断言 WebGL 为 NVIDIA D3D11 硬件渲染；CI 的托管 runner 无 GPU，仍以 SwiftShader 验证回退路径。
+- **性能优化**：相机距离裁剪（>62 格隐藏实体视图）、低画质隐藏树冠高光/芦苇/野花/蘑菇/灌木/卵石/路缘石等实例化装饰、模拟追帧（最多 12 步/帧、累加器上限 0.75s）；每队小兵上限 45、弹道上限 160、区域效果上限 80；HUD 快照 12.5 次/秒；几何按（英雄, 队伍）缓存共享；血条几何全场景共享（首波少分配/上传 72 个平面几何）；首波小兵分批创建（每帧 4 个，避免 24 个模型/材质同帧涌入）；对象统一 `dispose()`。
+- **启动与重开**：进入对局先显示加载遮罩并分阶段构建场景；首局冷编译（主要是 WebGL 着色器）在 RTX 3070 上约 8–10 秒，期间有进度与动画，不再像之前那样无反馈冻结约 8 秒；随后世界、几何缓存、着色器程序与预热模型停留复用，**再来一局/返回大厅再开约 2 秒**（原来每次重建场景约 8 秒）。
+- **首波卡顿优化**：预热阶段创建并保留隐藏的小兵与投射物/区域材质样本，覆盖首波与首次技能所需材质；首波卡顿从实测 **0:10 约 783ms + 0:20 约 200ms** 降至单次 **约 50–83ms**；同时把「全军出击」等公告横幅的动画从 `filter: blur` / `letter-spacing` 改为仅 `transform/opacity`（避免首次出现时整屏重绘卡顿）。
+- **GPU 实测（RTX 3070 · ANGLE D3D11）**：1440×900 极致在空闲环境复测 **59.2–59.6 fps**（p95 16.7–16.8ms、模拟速度 1.00×；此前测得 55.5 fps）；1080p 极致 56.5 fps、1440×900@2× 像素比 56.4 fps（前次实测）；均衡/流畅 55.8/57.5 fps（前次）。同机若有视频渲染、编译、远程桌面或其它 3D 任务抢占 GPU/CPU，帧率会明显下降（诊断中同机其它任务曾把平均帧率压到约 27 fps、重度占用时更低），卡顿时请先检查后台负载。运行 `npm run bench:gpu`（自动加 `?autoQuality=0` 固定档位）；`--quality=low|medium|high` 切换档位，`BENCH_DPR=2` 测高 DPI。
+- **GPU E2E**：`npm run test:e2e:gpu` 在 RTX 3070 上 **2 / 2 通过**，测试内断言 WebGL 为 NVIDIA D3D11 硬件渲染；用例现已覆盖加载遮罩、休息室重开与大厅再次开局；最近独占测得 40.9s + 17.7s（约 1 分钟），冷编译或并发负载下 1–2 分钟。CI 的托管 runner 无 GPU，仍以 SwiftShader 验证回退路径。
+- **自适应画质**：开局 5 秒后若连续约 1.5 秒平均 FPS < 35，自动按「极致 → 均衡 → 流畅」降一档并提示；在设置中手动改回后本局不再自动调整（避免反复横跳），`?autoQuality=0` 可完全关闭。阈值与实现见 [testing.md](./docs/design/testing.md)。
 - **软件渲染 A/B**：`node scripts/benchmark.mjs`（1440×900、SwiftShader、low）实测：优化前 1.66 fps / 帧耗时 602ms / 模拟速度 0.44×；优化后 **2.7–2.9 fps / 345–365ms / 0.92–0.94×**（帧耗时约 -40%～-43%，模拟速度约翻倍）。软件渲染仅用于回退验证与 A/B 参考，不代表真实 GPU 性能。
 - **渲染统计**：全场景含 10 英雄（每位 1.7–2.6 万三角）、6 类野怪、3 级塔 ×2、4 类小兵 ×2、2 水晶与地形/植被；实例化批量绘制（草/花/碎石/树等）。整帧多 pass 实测：极致约 1,246–1,258 draw calls / 147 万三角（含 2048 阴影与 Bloom），流畅约 661–666 calls / 51 万三角；可用 `getAppState().fps`、`loop`、DevTools 与 `scripts/benchmark.mjs` 观测。
-- **构建体积**：约 1.8 MB（gzip 后 JS 约 449 kB + CSS 约 34 kB）；无 sourcemap；`three` 单独分包。
+- **构建体积**：约 1.8 MB（gzip 后 JS 约 452 kB + CSS 约 35 kB）；无 sourcemap；`three` 单独分包。
 
 ---
 
@@ -306,6 +310,8 @@ E2E 覆盖：菜单 / 图鉴 / 玩法说明 / 设置开关、选人（妲己 + �
 | 简化系统 | 装备无合成树、铭文为 5 套预设、无 Ban/Pick / 排位 / 赛季 / 回放；英雄 4 主动为原创改编（官方多数为 3 主动）。 |
 | 名称与 IP | 英雄名、技能名、地图名沿用《王者荣耀》原型，仅作非官方同人学习用途；美术与代码为原创。 |
 | 浏览器与 GPU 覆盖 | 自动化仅覆盖 Chromium；GPU 实测仅在 RTX 3070（ANGLE D3D11）完成，Safari / Firefox、集显与移动端未做系统性能认证。 |
+| 共享/远程环境 | 帧率对同机后台 GPU/CPU 任务与远程桌面串流敏感；自动降档只看本机 FPS，无法区分是游戏负载还是远程/抢占造成，且会写入设置持久化（可手动改回或 `?autoQuality=0` 关闭）。 |
+| 首次加载 | 首次进入对局需编译并预热大量着色器/材质（冷编译约 8–10 秒）；这期间显示加载遮罩而非卡死，之后重开与再次进入复用缓存（约 2 秒）。 |
 
 详细取舍与后续规划见 [路线图](./docs/design/roadmap.md) 与 [平衡文档](./docs/design/balance.md) 的“已知偏差”部分。
 
@@ -343,7 +349,7 @@ E2E 覆盖：菜单 / 图鉴 / 玩法说明 / 设置开关、选人（妲己 + �
 ---
 
 <p align="center">
-  <b>王者峡谷 · 重燃</b> · HONOR ARENA: REFORGED · v1.0.0<br/>
+  <b>王者峡谷 · 重燃</b> · HONOR ARENA: REFORGED · v1.0.1<br/>
   执刃入峡谷，以荣耀之名，重燃这一局。<br/>
   <sub>非官方同人作品 · 与腾讯及《王者荣耀》官方无关 · 原创代码与美术 · 仅供学习交流</sub>
 </p>

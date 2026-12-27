@@ -145,7 +145,7 @@ function frame(dt: number) {
 | `container` | `HTMLElement \| string` | UI 根节点挂载处；默认 `#app` → `document.body` |
 | `initialScreen` | `'menu' \| 'heroSelect' \| 'game' \| 'postgame'` | 初始屏，默认 `'menu'` |
 | `initialSettings` | `Partial<GameSettings>` | 覆盖默认 / 本地已存设置（不立即写回本地） |
-| `version` | `string` | 页脚版本号，默认 `GAME_VERSION`（1.0.0） |
+| `version` | `string` | 页脚版本号，默认 `GAME_VERSION`（1.0.1） |
 | `initialHeroId` | `HeroId` | 英雄选择初始英雄，默认 `'houyi'`（后羿） |
 | `heroPreviewHost` | `HTMLElement \| null` | 外部 3D 英雄预览容器；传入后会被移入预览区，替换内置 `#hero-preview-host` |
 | `keyHints` | `Partial<KeyHints>` | 覆写界面按键文案（默认见下） |

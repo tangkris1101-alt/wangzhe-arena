@@ -36,10 +36,12 @@ interface DebugApi {
     screen: ScreenName | null;
     paused: boolean;
     fps: number;
+    quality: QualityLevel;
+    loading: boolean;
     matchEnded: boolean;
     loop?: { frames: number; pausedFrames: number; steps: number; dtSum: number; lastDt: number; accumulator: number };
   };
-  startMatch(overrides?: Partial<MatchConfig>): void;
+  startMatch(overrides?: Partial<MatchConfig>): Promise<void>;
   debugAdvance(seconds: number): void;
   debugWin(team: Team): void;
   finishMatch(): void;
@@ -106,6 +108,19 @@ class HonorArenaApp {
   private realFpsFrames = 0;
   private realFpsTime = 0;
   private softwareRenderer = false;
+  private gameWorldQuality: QualityLevel | null = null;
+  private matchStarting = false;
+  private matchLoadToken = 0;
+  private matchReadyAt = 0;
+  private autoQualityMonitorEnabled = true;
+  private autoQualitySupported = true;
+  private autoQualityChange = false;
+  private autoQualityStrikes = 0;
+  private lastPerfCheck = 0;
+  private loadingEl: HTMLElement | null = null;
+  private loadingTitleEl: HTMLElement | null = null;
+  private loadingDetailEl: HTMLElement | null = null;
+  private loadingBarEl: HTMLElement | null = null;
 
   constructor() {
     try {
@@ -113,6 +128,9 @@ class HonorArenaApp {
       const params = new URLSearchParams(window.location.search);
       const requestedQuality = params.get('quality');
       const requestedDifficulty = params.get('difficulty');
+      // Benchmarks and diagnostics can pin a preset via ?autoQuality=0 so a
+      // transient dip is not silently downgraded during measurement.
+      if (params.get('autoQuality') === '0') this.autoQualitySupported = false;
       const overrides: Partial<GameSettings> = {};
       if (requestedQuality === 'low' || requestedQuality === 'medium' || requestedQuality === 'high') overrides.quality = requestedQuality;
       if (requestedDifficulty === 'easy' || requestedDifficulty === 'normal' || requestedDifficulty === 'hard') overrides.difficulty = requestedDifficulty;
@@ -141,7 +159,9 @@ class HonorArenaApp {
       initialScreen: 'menu',
       initialHeroId: 'houyi',
       initialSettings: this.settings,
-      onStartMatch: (config) => this.startMatch(config),
+      onStartMatch: (config) => {
+        void this.startMatch(config);
+      },
       onRestart: () => this.restart(),
       onReturnMenu: () => this.returnToMenu(),
       onSettingsChange: (settings) => this.applySettings(settings),
@@ -276,6 +296,7 @@ class HonorArenaApp {
 
   private handleScreenChange(screen: ScreenName): void {
     this.screen = screen;
+    if (this.gameStage && screen !== 'game') this.gameStage.classList.remove('is-active');
     if (this.menuStage) this.menuStage.style.display = screen === 'menu' ? 'block' : 'none';
     if (screen === 'menu') {
       this.menuShowcase?.start();
@@ -299,6 +320,8 @@ class HonorArenaApp {
       this.selectShowcase?.stop();
     }
     if (screen === 'game') {
+      this.gameStage?.classList.add('is-active');
+      this.gameRenderer?.resize(window.innerWidth, window.innerHeight);
       this.input.setEnabled(!this.ui.isPaused());
       this.inputEnabled = !this.ui.isPaused();
       this.audio.startMusic('battle');
@@ -315,12 +338,25 @@ class HonorArenaApp {
     }
   }
 
-  private startMatch(config: MatchConfig): void {
+  private async startMatch(config: MatchConfig): Promise<void> {
+    if (this.matchStarting) return;
+    this.matchStarting = true;
+    const token = ++this.matchLoadToken;
     try {
       this.audio.unlock();
-      this.disposeGame();
+      this.showMatchLoading('正在进入王者峡谷', '整理战场…', 8);
+      await this.nextPaint();
+      if (token !== this.matchLoadToken) return;
+
       const seed = config.seed ?? Math.floor(Math.random() * 1_000_000) + 1;
       this.lastMatchConfig = { ...config, seed };
+
+      // Reuse the world, geometry caches and compiled shader programs when the
+      // renderer was built for the current quality. Rematches and menu → match
+      // are then nearly instant; a quality change still rebuilds the world.
+      const keepRenderer = !!this.gameRenderer && this.gameWorldQuality === this.settings.quality;
+      this.teardownMatch(keepRenderer);
+      this.setMatchLoading('模拟对局与 AI…', 20);
       this.sim = new MatchSimulation(this.lastMatchConfig);
       try {
         this.ai = createAIController(this.sim, this.lastMatchConfig.difficulty, seed);
@@ -329,9 +365,32 @@ class HonorArenaApp {
         this.ai = null;
         this.ui.showToast('人机 AI 启动异常，对局仍可继续', 'danger');
       }
+
+      this.setMatchLoading(keepRenderer ? '恢复战场与英雄…' : '构建峡谷与场景模型…', 36);
+      await this.nextPaint();
+      if (token !== this.matchLoadToken) return;
       this.ensureGameRenderer();
-      this.gameRenderer?.setMatch(this.sim);
+      this.gameStage?.classList.add('is-active');
+      this.gameRenderer?.resize(window.innerWidth, window.innerHeight);
       this.gameRenderer?.setCameraShakeEnabled(this.settings.cameraShake);
+
+      this.setMatchLoading('部署英雄、防御塔与野怪…', 55);
+      await this.nextPaint();
+      if (token !== this.matchLoadToken) return;
+      this.gameRenderer?.setMatch(this.sim);
+
+      if (this.gameRenderer && !this.gameRenderer.isPrecompiled()) {
+        this.setMatchLoading('编译着色器并预热画面…', 72);
+        await this.nextPaint();
+        if (token !== this.matchLoadToken) return;
+        await this.gameRenderer.precompile();
+        if (token !== this.matchLoadToken) return;
+      }
+
+      this.setMatchLoading('进入战场…', 96);
+      await this.nextPaint();
+      if (token !== this.matchLoadToken) return;
+
       if (this.gameCanvas) this.input.attach(this.gameCanvas);
       this.input.setEnabled(true);
       this.inputEnabled = true;
@@ -341,6 +400,10 @@ class HonorArenaApp {
       this.matchEnded = false;
       this.matchEndDelay = 0;
       this.postgameShown = false;
+      this.autoQualityMonitorEnabled = this.autoQualitySupported;
+      this.autoQualityStrikes = 0;
+      this.lastPerfCheck = 0;
+      this.matchReadyAt = performance.now();
       this.stopLoop();
       this.ui.showScreen('game');
       this.startLoop();
@@ -353,13 +416,22 @@ class HonorArenaApp {
       }, 500);
     } catch (err) {
       console.error('[app] startMatch failed', err);
-      this.ui.showToast(`对局启动失败：${err instanceof Error ? err.message : '未知错误'}`, 'danger');
+      this.ui?.showToast(`对局启动失败：${err instanceof Error ? err.message : '未知错误'}`, 'danger');
+      this.gameRenderer?.clearMatch();
+      this.gameStage?.classList.remove('is-active');
+      this.stopLoop();
+      this.ai?.dispose?.();
+      this.ai = null;
+      this.sim = null;
+    } finally {
+      this.matchStarting = false;
+      this.hideMatchLoading();
     }
   }
 
   private restart(): void {
     const config = this.lastMatchConfig ?? this.ui.getSelectedConfig();
-    this.startMatch({ ...config, seed: Math.floor(Math.random() * 1_000_000) + 1 });
+    void this.startMatch({ ...config, seed: Math.floor(Math.random() * 1_000_000) + 1 });
   }
 
   private ensureGameRenderer(): void {
@@ -383,31 +455,159 @@ class HonorArenaApp {
     this.gameStage = stage;
     this.gameCanvas = canvas;
     this.gameRenderer = renderer;
+    this.gameWorldQuality = this.settings.quality;
   }
 
-  private disposeGame(): void {
+  private teardownMatch(keepRenderer: boolean): void {
     this.stopLoop();
     this.input.detach();
     this.inputEnabled = false;
+    this.lastMoveActive = false;
     this.ai?.dispose?.();
     this.ai = null;
     this.sim = null;
-    this.gameRenderer?.dispose();
-    this.gameRenderer = null;
-    this.gameCanvas = null;
-    if (this.gameStage) {
-      this.gameStage.remove();
-      this.gameStage = null;
-    }
     this.matchEnded = false;
     this.matchEndDelay = 0;
     this.postgameShown = false;
+    this.autoQualityStrikes = 0;
+    if (keepRenderer) {
+      this.gameRenderer?.clearMatch();
+      this.gameStage?.classList.remove('is-active');
+    } else {
+      this.disposeGameRenderer();
+    }
+  }
+
+  private disposeGameRenderer(): void {
+    this.gameRenderer?.dispose();
+    this.gameRenderer = null;
+    this.gameWorldQuality = null;
+    this.gameCanvas = null;
+    this.gameStage?.remove();
+    this.gameStage = null;
   }
 
   private returnToMenu(): void {
-    this.disposeGame();
+    this.matchLoadToken++;
+    this.teardownMatch(true);
     this.ui.showScreen('menu');
     this.audio.startMusic('menu');
+  }
+
+  private ensureLoadingOverlay(): void {
+    if (this.loadingEl) return;
+    const el = document.createElement('div');
+    el.id = 'match-loading';
+    el.className = 'host-loading';
+    el.setAttribute('role', 'status');
+    el.setAttribute('aria-live', 'polite');
+    const panel = document.createElement('div');
+    panel.className = 'host-loading__panel';
+    const seal = document.createElement('div');
+    seal.className = 'host-loading__seal';
+    seal.textContent = '王';
+    seal.setAttribute('aria-hidden', 'true');
+    const title = document.createElement('h2');
+    title.className = 'host-loading__title';
+    title.textContent = '正在进入王者峡谷';
+    const detail = document.createElement('p');
+    detail.className = 'host-loading__detail';
+    const bar = document.createElement('div');
+    bar.className = 'host-loading__bar';
+    const fill = document.createElement('span');
+    fill.className = 'host-loading__bar-fill';
+    bar.appendChild(fill);
+    const hint = document.createElement('p');
+    hint.className = 'host-loading__hint';
+    hint.textContent = '首次进入会编译场景着色器，可能需要几秒；之后的重新开局会复用缓存。';
+    panel.append(seal, title, detail, bar, hint);
+    el.appendChild(panel);
+    document.body.appendChild(el);
+    this.loadingEl = el;
+    this.loadingTitleEl = title;
+    this.loadingDetailEl = detail;
+    this.loadingBarEl = fill;
+  }
+
+  private showMatchLoading(title: string, detail: string, progress: number): void {
+    this.ensureLoadingOverlay();
+    if (!this.loadingEl) return;
+    if (this.loadingTitleEl) this.loadingTitleEl.textContent = title;
+    if (this.loadingDetailEl) this.loadingDetailEl.textContent = detail;
+    if (this.loadingBarEl) this.loadingBarEl.style.width = `${progress}%`;
+    this.loadingEl.classList.add('is-visible');
+    this.loadingEl.setAttribute('aria-busy', 'true');
+  }
+
+  private setMatchLoading(detail: string, progress: number): void {
+    if (this.loadingDetailEl) this.loadingDetailEl.textContent = detail;
+    if (this.loadingBarEl) this.loadingBarEl.style.width = `${progress}%`;
+  }
+
+  private hideMatchLoading(): void {
+    if (!this.loadingEl) return;
+    this.loadingEl.classList.remove('is-visible');
+    this.loadingEl.setAttribute('aria-busy', 'false');
+    if (this.loadingBarEl) this.loadingBarEl.style.width = '0%';
+  }
+
+  private removeLoadingOverlay(): void {
+    this.loadingEl?.remove();
+    this.loadingEl = null;
+    this.loadingTitleEl = null;
+    this.loadingDetailEl = null;
+    this.loadingBarEl = null;
+  }
+
+  /** Yield long enough for the browser to paint the loading overlay / spinner. */
+  private nextPaint(): Promise<void> {
+    return new Promise((resolve) => {
+      let settled = false;
+      const done = () => {
+        if (settled) return;
+        settled = true;
+        resolve();
+      };
+      requestAnimationFrame(() => window.setTimeout(done, 0));
+      window.setTimeout(done, 120);
+    });
+  }
+
+  private samplePerformance(now: number, paused: boolean): void {
+    if (paused) {
+      this.autoQualityStrikes = 0;
+      return;
+    }
+    if (!this.autoQualityMonitorEnabled || this.matchStarting) return;
+    if (this.settings.quality === 'low') return;
+    if (now - this.matchReadyAt < 5000) return;
+    if (now - this.lastPerfCheck < 500) return;
+    this.lastPerfCheck = now;
+    if (document.visibilityState !== 'visible') return;
+    if (this.realFps > 0 && this.realFps < 35) {
+      this.autoQualityStrikes++;
+      if (this.autoQualityStrikes >= 3) this.downgradeQualityForPerformance();
+    } else {
+      this.autoQualityStrikes = 0;
+    }
+  }
+
+  private downgradeQualityForPerformance(): void {
+    const current = this.settings.quality;
+    if (current === 'low') return;
+    const next: QualityLevel = current === 'high' ? 'medium' : 'low';
+    this.autoQualityStrikes = 0;
+    this.autoQualityChange = true;
+    try {
+      this.ui.updateSettings({ quality: next });
+    } finally {
+      this.autoQualityChange = false;
+    }
+    const label = QUALITY_PRESETS[next].label;
+    this.ui.showToast(
+      `检测到帧率偏低（约 ${Math.max(1, Math.round(this.realFps))} FPS），已自动切换为「${label}」画质；可在设置中改回`,
+      'gold',
+    );
   }
 
   private surrender(): void {
@@ -479,6 +679,7 @@ class HonorArenaApp {
 
   private applySettings(settings: GameSettings): void {
     const qualityChanged = settings.quality !== this.settings.quality;
+    const userQualityChange = qualityChanged && !this.autoQualityChange;
     this.settings = { ...settings };
     this.audio.setVolumes(
       settings.masterVolume,
@@ -494,19 +695,29 @@ class HonorArenaApp {
       if (player) this.sim.setAutoLevel(player.id, settings.autoLevel);
     }
     if (qualityChanged) {
-      if (this.screen === 'menu') {
-        this.menuShowcase?.dispose();
-        this.menuShowcase = null;
-        this.menuStage?.remove();
-        this.menuStage = null;
-        this.setupMenuShowcase();
-        this.startMenuShowcase();
-      } else if (this.screen === 'heroSelect') {
-        this.disposeSelectShowcase();
-        this.ensureSelectShowcase();
-        this.selectShowcase?.start();
-      } else if (this.screen === 'game') {
-        this.ui.showToast('画质已切换，场景细节将在下一局完全生效', 'info');
+      if (this.screen === 'game') {
+        if (userQualityChange) {
+          // Respect a manual choice for the rest of this match instead of
+          // immediately auto-downgrading it again.
+          this.autoQualityMonitorEnabled = false;
+          this.ui.showToast('画质已切换，场景细节将在下一局完全生效', 'info');
+        }
+      } else {
+        // The cached game world was built for the old preset; rebuild it on
+        // the next match so grass density and small decorations match.
+        this.disposeGameRenderer();
+        if (this.screen === 'menu') {
+          this.menuShowcase?.dispose();
+          this.menuShowcase = null;
+          this.menuStage?.remove();
+          this.menuStage = null;
+          this.setupMenuShowcase();
+          this.startMenuShowcase();
+        } else if (this.screen === 'heroSelect') {
+          this.disposeSelectShowcase();
+          this.ensureSelectShowcase();
+          this.selectShowcase?.start();
+        }
       }
     }
   }
@@ -542,6 +753,7 @@ class HonorArenaApp {
     this.loopStats.lastDt = dt;
     const paused = this.ui.isPaused();
     if (paused) this.loopStats.pausedFrames++;
+    this.samplePerformance(now, paused);
     if (paused !== !this.inputEnabled) {
       this.input.setEnabled(!paused);
       this.inputEnabled = !paused;
@@ -762,12 +974,14 @@ class HonorArenaApp {
         screen: this.screen,
         paused: this.ui ? this.ui.isPaused() : false,
         fps: this.realFps,
+        quality: this.settings.quality,
+        loading: this.matchStarting,
         matchEnded: this.matchEnded,
         loop: { ...this.loopStats },
       }),
       startMatch: (overrides = {}) => {
         const base = this.ui.getSelectedConfig();
-        this.startMatch({ ...base, ...overrides });
+        return this.startMatch({ ...base, ...overrides });
       },
       debugAdvance: (seconds: number) => {
         if (!this.sim) return;
@@ -797,10 +1011,12 @@ class HonorArenaApp {
   private cleanup(): void {
     if (this.disposed) return;
     this.disposed = true;
+    this.matchLoadToken++;
     this.stopLoop();
     this.input.detach();
     this.audio.dispose();
-    this.gameRenderer?.dispose();
+    this.disposeGameRenderer();
+    this.removeLoadingOverlay();
     this.menuShowcase?.dispose();
     this.selectShowcase?.dispose();
     this.ui?.destroy();

@@ -1,7 +1,7 @@
 # 文档中心 · Documentation
 
 > **项目**：王者峡谷 · 重燃（Honor Arena: Reforged）  
-> **版本**：v1.0.0（2026-12-27）  
+> **版本**：v1.0.1（2026-12-27）  
 > **仓库**：[github.com/tangkris1101-alt/wangzhe-arena](https://github.com/tangkris1101-alt/wangzhe-arena)  
 > **在线试玩**：[tangkris1101-alt.github.io/wangzhe-arena](https://tangkris1101-alt.github.io/wangzhe-arena/)
 
@@ -41,7 +41,7 @@
 | [game-design.md](./design/game-design.md) | 设计目标、对局生命周期、地图/时间轴、兵线/塔/水晶/野区/Boss、经济/成长、10 英雄、操作、界面、AI、胜负与设计边界 |
 | [art-direction.md](./design/art-direction.md) | 视觉定位/色板、渲染栈、10 英雄/6 野怪/3 级塔/4 类小兵/水晶/场景、VFX/后处理、UI、音频、画质分级与性能、截图说明 |
 | [balance.md](./design/balance.md) | 战斗公式/上限、英雄基线/成长、技能规律与连招、24 件装备、铭文、经济/塔/野区、AI 节奏观察、已知偏差、调参清单 |
-| [testing.md](./design/testing.md) | 测试策略、93 项单测明细、2 项 E2E 步骤、GPU E2E/基准实测、CI 工作流、手工验收清单、性能/兼容性、测试债 |
+| [testing.md](./design/testing.md) | 测试策略、93 项单测明细、2 项 E2E 步骤、GPU E2E/基准实测、加载/重开与首波优化、自适应画质、CI 工作流、手工验收清单、测试债 |
 | [deployment.md](./design/deployment.md) | 线上状态、CI/Pages 架构、本地命令/URL 参数、构建产物、Pages 配置/发布/回滚、上线检查、验证、排障、隐私 |
 | [roadmap.md](./design/roadmap.md) | 已完成、已知限制、P1/P2/P3 路线、性能与测试后续、发布检查清单、参与方式 |
 
@@ -85,14 +85,16 @@
 | `npm run typecheck` | 通过（strict） |
 | `npm run test` | 93 / 93 通过（sim 67、AI 12、data 10、lineup 4） |
 | `npm run build` | 通过（Vite 8 / TS 6 / Three 0.188） |
-| `npx playwright test` | 2 / 2 通过（约 2–4 分钟，视机器负载） |
-| `npm run test:e2e:gpu` | 2 / 2 通过（RTX 3070 · ANGLE D3D11；25.1s + 11.0s，断言硬件 WebGL） |
+| `npx playwright test` | 2 / 2 通过（约 2–4 分钟；最近本地 3.3 分钟，含加载/重开/大厅再开局） |
+| `npm run test:e2e:gpu` | 2 / 2 通过（RTX 3070 · ANGLE D3D11；含加载遮罩、重开与大厅再开局，断言硬件 WebGL；耗时随冷编译/负载波动） |
 | GitHub Actions CI | 全绿（[CI 工作流](https://github.com/tangkris1101-alt/wangzhe-arena/actions/workflows/ci.yml)） |
 | GitHub Pages | 已上线并通过 `scripts/verify-online.mjs` 验证 |
-| GPU 高画质基准 | RTX 3070：1440×900 极致 55.5 fps / 18.0ms；1080p 极致 56.5 fps；模拟速度 0.99–1.00× |
+| GPU 高画质基准 | RTX 3070：1440×900 极致空闲复测 59.2–59.6 fps（p95 16.7–16.8ms）；1080p 极致 56.5 fps（前次）；模拟速度 1.00× |
+| 启动/重开性能 | 首局冷编译（含加载遮罩）约 8–10 秒；复用渲染器后重开/大厅再开约 2 秒；首波卡顿 783ms → 约 50–83ms |
 | 低画质性能基准 | SwiftShader 1.66 → 2.74–2.9 fps（帧耗时 602 → 345–365ms，模拟速度 0.44×→0.92–0.94×） |
 
-> **两种渲染路径**：CI 默认的 `npx playwright test` 固定 SwiftShader（GitHub 托管 runner 无 GPU），验证软件回退；`npm run test:e2e:gpu` 与 `npm run bench:gpu` 通过 `playwright.gpu.config.ts` / ANGLE 调用本机 GPU，并在脚本/测试中断言渲染器不是软件回退。完整环境、原始数据与口径见 [testing.md §6](./design/testing.md)。基准脚本：[scripts/benchmark.mjs](../scripts/benchmark.mjs)。
+> **两种渲染路径**：CI 默认的 `npx playwright test` 固定 SwiftShader（GitHub 托管 runner 无 GPU），验证软件回退；`npm run test:e2e:gpu` 与 `npm run bench:gpu` 通过 `playwright.gpu.config.ts` / ANGLE 调用本机 GPU，并在脚本/测试中断言渲染器不是软件回退。完整环境、原始数据与口径见 [testing.md §6](./design/testing.md)。基准脚本：[scripts/benchmark.mjs](../scripts/benchmark.mjs)。  
+> **负载口径**：帧率对同机其它 GPU/CPU 任务与远程桌面敏感；诊断期间同机其它渲染/编译任务曾使同一构建从约 59 fps 降到 27 fps 乃至更低。性能对比应以独占/空闲环境为准，并用 `?autoQuality=0` 固定画质档位。
 
 ---
 

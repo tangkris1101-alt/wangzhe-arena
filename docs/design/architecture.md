@@ -95,12 +95,13 @@ rAF(now)
  ├─ paused = ui.isPaused()          // 商店 / 暂停 / 计分板 / 弹窗打开时暂停模拟
  ├─ 若未暂停：
  │   ├─ processInput()               // 移动、普攻、右键、技能、回城、镜头、悬停敌人
- │   ├─ accumulator += min(rawDt, 0.5)
- │   ├─ while accumulator >= 1/30 且 steps < 8 且 phase==='playing'：
+ │   ├─ accumulator += min(rawDt, 0.75)
+ │   ├─ while accumulator >= 1/30 且 steps < 12 且 phase==='playing'：
  │   │      sim.step(1/30); ai.update(1/30); accumulator -= 1/30
- │   ├─ 若 accumulator > 10×1/30 则清零（防止长时间卡顿后追帧爆炸）
+ │   ├─ 若 accumulator > 24×1/30 则清零（防止长时间卡顿后追帧爆炸）
  │   ├─ flushEvents()                // 渲染器 / UI / 音频 / 伤害数字
  │   └─ phase==='ended' → queueMatchEnd()（延迟 2.4s 展示结算）
+ ├─ samplePerformance(now, paused)   // 开局 5s 后连续约 1.5s FPS<35 → 自动降一档画质
  ├─ 若比赛已结束且未展示：倒计时 MATCH_END_DELAY → finishMatch() → 结算界面
  ├─ gameRenderer.update(paused ? 0 : dt, sim, 鼠标 NDC)   // 表现层永远读取最新状态
  └─ 每 80ms（HUD_INTERVAL）刷新 HUD + 小地图（读取 getSnapshot()）
@@ -109,7 +110,8 @@ rAF(now)
 - **渲染步**使用 `dt = min(0.05, rawDt)`，暂停时为 0（镜头与粒子冻结；UI 仍可交互）。
 - **模拟步**恒为 `1/30s`；`MAX_CATCHUP_STEPS = 12` 限制单帧最多追 12 步；累加器单帧最多吸收 0.75s 的时间债（超出后丢弃，避免螺旋死亡）。页面长时间切后台后由 `visibilitychange` 自动打开暂停菜单，避免累积巨量步进。
 - **结束延迟**：`MATCH_END_DELAY = 2.4s`，给水晶爆炸/击杀播报留出表现时间，之后进入结算。
-- **重开 / 返回大厅**：`restart()` 复用上一局 `MatchConfig` 并换新种子；`disposeGame()` 释放 AI、模拟、渲染器、输入与 DOM 舞台，重新创建。
+- **开局加载**：`startMatch()` 为异步流程，先显示宿主加载遮罩 `#match-loading`，分阶段构建/部署/预热，再切到 game 画面；`getAppState().loading` 暴露加载状态。详见 §6.5。
+- **重开 / 返回大厅**：`restart()` 复用上一局 `MatchConfig` 并换新种子；`teardownMatch(true)` 释放 AI、模拟与实体视图，但**保留渲染器、世界、几何/程序缓存与隐藏的预热模型**，因此重开/返回大厅再开约 2 秒；画质变化时重建世界；`cleanup()` 在卸载时全部释放。详见 §6.5。
 - **AI 驱动**：AI 只通过 `MatchSimulationApi` 发送指令，不写 `sim.state`；`AIController.update(dt)` 在每个固定步后调用，自身按难度节流决策（见 §5）。
 
 ---
@@ -118,7 +120,7 @@ rAF(now)
 
 ```text
 src/
-├─ main.ts                    # 宿主：屏幕状态机、主循环、输入→指令、事件分发、暂停/结算、调试 API（~800 行）
+├─ main.ts                    # 宿主：屏幕状态机、主循环、输入→指令、事件分发、加载/自适应画质、暂停/结算、调试 API（~960 行）
 ├─ game/
 │  ├─ input.ts                # 键鼠状态、游戏键拦截、技能槽 0–3 映射、WASD 向量、Ctrl 检测
 │  ├─ audio.ts                # Web Audio 合成器：31 种 SFX + 4 种音乐情绪、音量、解锁
@@ -304,12 +306,13 @@ AIController（controller.ts）
 
 - **初始化**：`WebGLRenderer({ antialias: preset.antialias, powerPreference: 'high-performance' })`，`ACESFilmicToneMapping`、`SRGBColorSpace`；按画质设置 `pixelRatio`、阴影贴图（PCF，2048/1024）、是否启用 Bloom。
 - **场景**：`createWorld(quality)` 装配天空穹顶（程序化渐变/云/远山 shader）、雾、灯光（半球光 + 暖色主光 + 冷色补光 + 基地/坑位点光）、地形层（地面、河道水面 shader、石质兵线、桥、基地平台、塔座、营地/Boss 坑）与道具层（树、岩石、遗迹、草丛、旗帜、灯柱、边界林等，大量使用 `InstancedMesh`）。
-- **实体视图**：维护 `EntityView` 映射（kind/team/model/group/血条/标签/护盾泡/眩晕环/回城环/Buff 环/动作计时等）。每帧 `syncEntities` 增量创建/销毁，**位置插值**（`prevPos` → `pos`，由状态提供），朝向平滑，血量条/护盾/等级/名称（玩家/队友/敌人配色）更新；死亡隐藏/淡出/倒地；敌方悬停高亮与瞄准指示；回城/眩晕/护盾/Buff 由状态驱动。
+- **实体视图**：维护 `EntityView` 映射（kind/team/model/group/血条/标签/护盾泡/眩晕环/回城环/Buff 环/动作计时等）。每帧 `syncEntities` 增量创建/销毁；位置用指数平滑跟随最新模拟位置（英雄 22/s、小兵 20/s，远处/复活直接吸附），朝向平滑；血量条/护盾/等级/名称更新；死亡隐藏/淡出/倒地；敌方悬停高亮与瞄准指示；回城/眩晕/护盾/Buff 由状态驱动。首波 24 个小兵视图按每帧 4 个分批创建，避免同帧创建/上传造成卡顿；血条共享 2 个模块级平面几何。
 - **模型契约**：所有可动实体实现 `AnimatedModel`（`group`、`height`、`radius`、`update(dt, state)`、`playAction(action, duration?)`、`flash?`、`setTeam?`、`dispose`），`ModelAction = idle | run | attack | cast | hit | dead | recall | spawn | stunned`。渲染器只认`render/models/types.ts` 的契约与工厂函数（`createHeroModel`、`createMonsterModel`、`createTowerModel`、`createCrystalModel`、`createMinionModel`）。
 - **相机**：`CameraController` 透视相机（FOV 38°，偏移约 `(0, 50, 43)`，看向焦点），跟随玩家（平滑）、鼠标前瞻（±2.2/±1.6）、缩放 0.72–1.38、`Space` 回中、镜头震动（可设置关闭）；`screenToWorld` 用射线与地面求交；`projectToScreen` 供飘字；`pickEnemyAt` 用于左键/右键选敌；`getViewBounds` 给小地图视野框。
 - **后处理**（`setupPostprocessing`）：`EffectComposer` → `RenderPass` → `UnrealBloomPass`（强度 0.46、半径 0.56、阈值 0.82；低画质不启用）→ 自定义 `ShaderPass`（暗角 + 暖色调）→ `OutputPass`。
 - **事件处理**：`handleEvents(events)` 将 `skillCast`/`projectileSpawn`/`projectileHit`/`aoe`/`dash`/`basicAttack`/`towerShot`/`damage` 等映射到 `VFXManager` 与视图动作、闪白、镜头震动（如水晶爆炸/重击）；具体规则在渲染层内，不污染模拟层。
 - **拾取与调试**：`getScene()`、`getCanvas()`、`getFps()` 等供开发脚本使用。
+- **预热与跨局复用**：`precompile()` 在加载遮罩下做一次完整预热渲染：临时加入 8 个代表性小兵（4 类 × 2 队，含主宰先锋）、12 种投射物 Sprite 与 12 种区域地面材质及后处理；预热对象**保持隐藏存活**（`prewarmRoot`/`prewarmModels`/`prewarmVfx`），避免释放后着色器程序与几何缓存被 Three.js 回收而在首波重新编译；`dispose()` 时统一释放。`setMatch()` 可在同一 `GameRenderer` 上多次调用，`clearMatch()` 只清实体视图与 VFX，不清世界/缓存。
 
 ### 6.2 模型与素材（程序化）
 
@@ -344,10 +347,20 @@ AIController（controller.ts）
 - 渲染：几何按 `(heroId, team)` 缓存；实例化批绘制草/花/碎石/树；静态阴影；低画质关闭 Bloom/阴影/点光并降分辨率、裁剪装饰与远处实体；HUD 80ms 节流；`World.update` 只驱动少量着色器时间/灯光呼吸。
 - AI：每帧 O(1) 计时；完整思考按难度 0.14–0.55s 间隔；团队协调器 ~0.3s；A* 由模拟层缓存（0.45s 重算 + 堵路侧移）。
 - 构建：`manualChunks` 将 `three` 拆为独立 chunk；`chunkSizeWarningLimit: 1800`；`build.target: 'es2022'`；生产无 sourcemap。产物约 1.8 MB（gzip ≈ 483 kB）。
-- **GPU 基准**（`npm run bench:gpu`，RTX 3070 + ANGLE D3D11，Chromium headless，1440×900，16s 采样）：极致 **55.52 fps** / 18.0ms / 模拟速度 0.99×；1080p 极致 56.46 fps；1440×900@2× 像素比 56.38 fps；均衡 55.84 fps、流畅 57.47 fps。GPU 路径集中在 55.5–57.5 fps（接近 60Hz 垂直同步），模拟速度 0.99–1.00×。整帧多 pass（含阴影/Bloom）统计约 1,246–1,258 draw calls / 147 万三角（high）、1,247 / 129 万（medium）、661–666 / 51 万（low）；`renderer.info` 的统计口径与单 pass 几何量不同。
+- **GPU 基准**（`npm run bench:gpu`，RTX 3070 + ANGLE D3D11，Chromium headless，1440×900，16s 采样，固定 `autoQuality=0`）：首次基准为极致 55.52 fps / 18.0ms / 模拟 0.99×；完成 v1.0.1 优化后在空闲环境复测 **59.2–59.6 fps**（p95 16.7–16.8ms、模拟 1.00×）；1080p 极致 56.46 fps、1440×900@2× 56.38 fps、均衡 55.84 fps、流畅 57.47 fps（前次）。整帧多 pass（含阴影/Bloom）约 1,246–1,258 draw calls / 147 万三角（high）、1,247 / 129 万（medium）、661–666 / 51 万（low）；`renderer.info` 的统计口径与单 pass 几何量不同。
+- **启动与首波优化**（RTX 3070 / 1440×900 / 极致，空闲）：点击开始到可操作由约 7.8 秒无反馈冻结改为首局约 8–10 秒带进度加载（实测 9.8 秒）；复用渲染器后重开/大厅再开约 2.0 秒；0:10 首波卡顿由约 783ms（另有 0:20 约 200ms）降到单次约 50–83ms。CPU Profile 显示冷启动 61.6% 时间在 `getProgramInfoLog`（着色器编译）。完整对比与实现见 [testing.md](./testing.md) §6.4。
+- **自适应画质**：开局 5 秒后每 0.5s 采样 `realFps`；连续 3 次 < 35 且页面可见、未暂停、自动监控开启时，按 high→medium→low 降一档，toast 告知并持久化设置；手动改画质后本局关闭自动监控；`?autoQuality=0` 关闭（基准脚本固定使用）。注意：只依据本机 FPS，无法识别远程桌面/后台抢占，自动降档可能由外部负载触发；未做 CI 断言（用 CDP CPU 节流手工验证）。
 - **软件渲染基准**（`node scripts/benchmark.mjs`，1440×900、SwiftShader、low）：优化前 1.66 fps / 帧耗时 602ms / 模拟速度 0.44×；优化后 **2.74–2.9 fps / 345–365ms / 0.92–0.94×**。软件渲染仍远低于真实 GPU，但回退路径可用，且模拟追帧接近实时。
-- **GPU 测试链路**：`npm run test:e2e:gpu` 通过 [`playwright.gpu.config.ts`](../../playwright.gpu.config.ts) 以 ANGLE 调用硬件 GPU，用例内断言 `WEBGL_debug_renderer_info` 不是 SwiftShader/llvmpipe；RTX 3070 上 2/2 通过（25.1s + 11.0s）。`--gpu` 基准若仍检测到软件渲染会以非零码失败。CI 的 GitHub 托管 runner 无 GPU，默认配置继续强制 SwiftShader 验证回退路径。
-- 当前仍没有自动 FPS 门槛（无 CI 帧率断言）；可用 `getAppState().fps`/`loop`、DevTools 与基准脚本观测。完整 GPU 数据与命令见 [testing.md §6.2](./testing.md) 与 [scripts/README.md](../../scripts/README.md)。
+- **GPU 测试链路**：`npm run test:e2e:gpu` 通过 [`playwright.gpu.config.ts`](../../playwright.gpu.config.ts) 以 ANGLE 调用硬件 GPU，用例内断言 `WEBGL_debug_renderer_info` 不是 SwiftShader/llvmpipe；RTX 3070 上 2/2 通过，并覆盖加载遮罩、重开与大厅再次开局；耗时随冷编译/并发负载波动（独占约 1 分钟，1–2 分钟）。`--gpu` 基准若仍检测到软件渲染会以非零码失败。CI 的 GitHub 托管 runner 无 GPU，默认配置继续强制 SwiftShader 验证回退路径。
+- 当前仍没有 CI FPS 门禁；可用 `getAppState().fps`/`loop`/`quality`/`loading`、DevTools 与基准脚本观测。完整 GPU 数据与命令见 [testing.md §6.2](./testing.md) 与 [scripts/README.md](../../scripts/README.md)。
+
+### 6.5 加载、预热与跨局复用（v1.0.1）
+
+- **异步开局**：`HonorArenaApp.startMatch()` 先创建/显示加载遮罩，调用 `nextPaint()`（rAF + `setTimeout(0)`，带 120ms 兜底）让遮罩先绘出，再依次创建 `MatchSimulation`/AI、构建或复用 `GameRenderer`、`setMatch()`、`precompile()`，最后切屏并启动主循环。加载阶段文案：整理战场 → 构建/恢复峡谷 → 部署英雄/防御塔/野怪 → 编译着色器并预热画面 → 进入战场。
+- **生命周期**：`teardownMatch(true)` 清理旧对局（AI、模拟、实体视图、输入、计时器）但保留 `GameRenderer`；`returnToMenu()` 复用同一路径并把画布隐藏。`applySettings()` 检测到画质变更时：游戏中立即 `setQuality()` 并提示场景细节下一局生效；不在游戏中则销毁缓存渲染器，下一局按新画质重建（避免地形/装饰密度不一致）。`cleanup()` 与 `beforeunload` 释放全部资源与遮罩。
+- **预热内容**：`GameRenderer.precompile()` 在遮罩下渲染 8 个小兵样本、24 种投射物/区域材质样本、全部预分配 VFX 与后处理；预热门组之后隐藏保留。`VFXManager.createPrewarmGroup()` 覆盖 `ProjectileShape`/`AreaShape` 全枚举。
+- **首波与横幅**：24 个首波小兵每帧最多创建 4 个视图；血条共享几何；`hud.css` 的 `bannerCore`/`bannerTitle` 关键帧只改 `opacity/transform`，不再补间 `filter: blur`/`letter-spacing`。该 CSS 修复在低画质下单独验证过：注入 `animation:none/filter:none` 时 0:10 无长帧。
+- **与模拟层边界**：预热只做渲染（不推进模拟、不改变状态）；加载期间不启动主循环；`MatchSimulation` 的确定性不受影响。
 
 ---
 
@@ -399,8 +412,8 @@ AIController（controller.ts）
 | 成员 | 说明 |
 |---|---|
 | `getSnapshot()` / `getSim()` / `getRenderer()` / `getUI()` / `getAIController()` | 访问模拟快照与各子系统实例 |
-| `getAppState()` | `{ screen, paused, fps, matchEnded, loop: { frames, pausedFrames, steps, dtSum, lastDt, accumulator } }` |
-| `startMatch(overrides?)` | 以当前选人配置为底，覆盖 `MatchConfig` 后开局（可指定 `seed`、`playerHeroId`、`difficulty` 等） |
+| `getAppState()` | `{ screen, paused, fps, quality, loading, matchEnded, loop: { frames, pausedFrames, steps, dtSum, lastDt, accumulator } }` |
+| `startMatch(overrides?)` | 以当前选人配置为底，覆盖 `MatchConfig` 后开局（可指定 `seed`、`playerHeroId`、`difficulty` 等）；返回 `Promise<void>`，加载/预编译完成、遮罩隐藏后 resolve |
 | `debugAdvance(seconds)` | 按 1/30 步进模拟并刷新事件/HUD（E2E 用其推进回城） |
 | `debugWin(team)` | 直接摧毁对方水晶并结束对局（E2E 胜利路径） |
 | `finishMatch()` / `returnToMenu()` / `showScreen(screen)` | 立即结算 / 返回 / 切屏 |
@@ -408,7 +421,7 @@ AIController（controller.ts）
 `MatchSimulation` 另有 `debugDamage`、`debugKill`、`debugSetTime`、`debugSetLevel`、`debugAddGold`、`debugResetCooldowns`、`debugSpawnMonster`、`debugSpawnMinion`，用于单测与复现。单测工具函数见 `tests/unit/sim.test.ts`、`ai.test.ts` 顶部。
 
 - 开发辅助脚本（`scripts/` 目前仅保留 5 个文件）：`scripts/capture-screenshots.mjs`（8 张 1440×900 截图）、`scripts/verify-online.mjs`（线上冒烟）、`scripts/benchmark.mjs`（默认 SwiftShader 低画质 A/B；`--gpu` 为真实 GPU 基准）、`scripts/smoke.mjs`、`scripts/README.md`。历史开发脚本（perf-inspect / e2e-flow / debug-time / ui-check / screenshot / `src/ui/_debug*` 等）已清理；性能观测改用 `getAppState().fps`/`loop` + DevTools + benchmark。
-- 复现一局：`__HONOR_ARENA__.startMatch({ seed: 42, playerHeroId: 'daji', playerRole: 'mid', difficulty: 'normal' })`，或在单测中 `new MatchSimulation({...}); createAIController(sim, 'normal', 42); for (...) { sim.step(1/30); ai.update(1/30); }`。
+- 复现一局：`await __HONOR_ARENA__.startMatch({ seed: 42, playerHeroId: 'daji', playerRole: 'mid', difficulty: 'normal' })`，或在单测中 `new MatchSimulation({...}); createAIController(sim, 'normal', 42); for (...) { sim.step(1/30); ai.update(1/30); }`。
 - 日志：初始化失败/对局启动失败走 `console.error` 并在界面上给出中文错误/Toast；E2E 断言 0 `pageerror` 与 0 `console.error`。
 
 ---
@@ -459,11 +472,13 @@ AIController（controller.ts）
 | 无召唤师技能 | 仅回城；英雄 4 主动为改编 | 键位与 AI 复杂度可控；后续可扩展（见 roadmap） |
 | 技能全 1 级开局 | 无解锁等级门槛；F 仅 3 级 | 前期爆发更高、节奏更快；与官方成长曲线不同 |
 | 模拟层单文件较大 | `match.ts` ~4,800 行、`skills.ts` ~1,300 行 | 规则集中、便于保证一致性；后续可按职责拆分（伤害/经济/建筑/野区） |
-| 固定步长 1/30 | 模拟精度与性能折中；渲染插值用 `prevPos` | 手感流畅；极低帧率下最多追 12 步（累加器上限 0.75s），超出后丢弃时间债 |
-| 构建体积 | 约 1.8 MB（three 620 kB + 应用 1 MB JS + 187 kB CSS） | 静态托管可接受；后续可按需加载模型/压缩资源 |
-| 软件渲染慢 | 默认 E2E 与截图依赖 SwiftShader | CI E2E 约 2–4 分钟、截图每张数秒；RTX 3070 GPU E2E 约 36 秒；可用 `npm run test:e2e:gpu` 在本地硬件验收 |
-| GPU 不随 CI | GitHub 托管 runner 无 GPU；RTX 3070 的 GPU E2E/基准为本地实测 | CI 持续验证软件回退；真实硬件性能记录在 [testing.md §6.2](./testing.md)；如需自动门禁需自托管 GPU runner |
-| Lint 告警 | 0 error / 40 warning（未使用变量等；随清理递减） | 不阻断 CI；可逐步清理 |
+| 固定步长 1/30 | 模拟精度与性能折中；渲染位置用指数平滑跟随模拟位置（未用 `prevPos` 做严格插值，属可改进项） | 手感流畅；极低帧率下最多追 12 步（累加器上限 0.75s），超出后丢弃时间债；若需更细腻的 60fps 运动可改为 `prevPos→pos` 按累加器 alpha 插值 |
+| 构建体积 | 约 1.8 MB（three 620 kB + 应用 1.01 MB JS + 189 kB CSS） | 静态托管可接受；后续可按需加载模型/压缩资源 |
+| 首局编译 | 首次进入需编译并预热约 108 个着色器程序，约 8–10 秒；重开复用缓存约 2 秒 | 已用加载遮罩与进度替代无反馈冻结；若需进一步缩短可合并材质/程序变体或做构建期着色器缓存 |
+| 软件渲染慢 | 默认 E2E 与截图依赖 SwiftShader | CI E2E 约 2–4 分钟、截图每张数秒；RTX 3070 GPU E2E 约 0.5–2 分钟（受冷编译/并发负载影响）；可用 `npm run test:e2e:gpu` 在本地硬件验收 |
+| GPU 不随 CI | GitHub 托管 runner 无 GPU；RTX 3070 的 GPU E2E/基准为本地实测 | CI 持续验证软件回退；真实硬件性能记录在 [testing.md](./testing.md) §6.2/§6.4；如需自动门禁需自托管 GPU runner |
+| 帧率对负载敏感 | 同机其它 GPU/CPU 任务或远程桌面串流可显著拉低 FPS；自适应降档只看应用 FPS | 基准需在空闲环境复测并注明负载；卡顿排查先看后台负载/远程环境；可用 `?autoQuality=0` 固定档位 |
+| Lint 告警 | 0 error / 39 warning（未使用变量等；随清理递减） | 不阻断 CI；可逐步清理 |
 | 测试范围 | 单测覆盖 sim/AI/数据/阵容；E2E 2 条主流程（SwiftShader + 可选 GPU）；RTX 3070 GPU 实测 | 视觉回归、跨浏览器、集显/移动端性能、长时间稳定性（20:00 突然死亡 → 水晶爆破的整局）仍以手工/CI 为主；后续补 |
 | 平衡验证 | 基于设计基线与启发式，无大规模线上数据 | 需要本地自动对局统计/遥测后再调（见 [balance.md](./balance.md)） |
 

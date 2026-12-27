@@ -31,6 +31,9 @@ import { createMinionModel } from './models/minions';
 import type { AnimatedModel, ModelAction } from './models/types';
 import { TEAM_PALETTE } from './models/materials';
 
+/** Spread first-wave minion model creation/uploads over several frames. */
+const MAX_NEW_MINION_VIEWS_PER_FRAME = 4;
+
 const VignetteShader = {
   uniforms: {
     tDiffuse: { value: null },
@@ -121,6 +124,12 @@ function hasStatus(unit: { statuses: { kind: string }[] }, kinds: string[]): boo
   return unit.statuses.some((s) => kinds.includes(s.kind));
 }
 
+// Every health bar is the same unit-sized quad, scaled per mesh. Sharing these
+// avoids allocating/uploading 3 fresh geometries per minion on every wave
+// (24 minions × 3 planes = 72 GPU buffers at the first wave alone).
+const HEALTH_BAR_BG_GEO = new THREE.PlaneGeometry(1, 1);
+const HEALTH_BAR_LEFT_GEO = new THREE.PlaneGeometry(1, 1).translate(0.5, 0, 0);
+
 class HealthBar {
   readonly group = new THREE.Group();
   private bg: THREE.Mesh;
@@ -138,11 +147,9 @@ class HealthBar {
   constructor(width: number, height: number, color: string) {
     this.width = width;
     this.height = height;
-    this.bgGeo = new THREE.PlaneGeometry(1, 1);
-    this.fillGeo = new THREE.PlaneGeometry(1, 1);
-    this.fillGeo.translate(0.5, 0, 0);
-    this.shieldGeo = new THREE.PlaneGeometry(1, 1);
-    this.shieldGeo.translate(0.5, 0, 0);
+    this.bgGeo = HEALTH_BAR_BG_GEO;
+    this.fillGeo = HEALTH_BAR_LEFT_GEO;
+    this.shieldGeo = HEALTH_BAR_LEFT_GEO;
     this.bgMat = new THREE.MeshBasicMaterial({
       color: '#050a10',
       transparent: true,
@@ -198,9 +205,6 @@ class HealthBar {
 
   dispose(): void {
     this.group.removeFromParent();
-    this.bgGeo.dispose();
-    this.fillGeo.dispose();
-    this.shieldGeo.dispose();
     this.bgMat.dispose();
     this.fillMat.dispose();
     this.shieldMat.dispose();
@@ -340,6 +344,10 @@ export class GameRenderer {
   private focus: Vec2 = { x: 0, z: 0 };
   private readonly cullDistance = 62;
   private softwareMode: boolean;
+  private precompiled = false;
+  private prewarmRoot: THREE.Group | null = null;
+  private prewarmModels: AnimatedModel[] = [];
+  private prewarmVfx: THREE.Group | null = null;
 
   constructor(options: GameRendererOptions) {
     this.quality = options.quality;
@@ -507,6 +515,68 @@ export class GameRenderer {
     const player = sim.getPlayer();
     if (player) this.cameraController.snapTo(player.pos);
     this.syncEntities(0, sim);
+  }
+
+  /**
+   * Warm the renderer before gameplay starts:
+   *  - cover minion/VFX material variants that otherwise first appear at
+   *    the first minion wave and first team fight (0:10 / 0:20 in a match);
+   *  - run one render through the composer to compile post-processing and
+   *    upload textures while the loading overlay is up.
+   *
+   * The warm-up models/materials stay alive but hidden: disposing them would
+   * release their programs and geometry back out of Three.js' caches, only to
+   * be recompiled at the first wave. Must be called after `setMatch()` and
+   * while the game canvas has a size. Subsequent calls return immediately.
+   */
+  async precompile(): Promise<void> {
+    if (this.disposed || this.precompiled) return;
+    const player = this.sim?.getPlayer();
+    const warmup = new THREE.Group();
+    warmup.name = 'shader-prewarm';
+    // Put the samples next to the player so the warm-up render draws them (and
+    // uploads their textures) behind the host's loading overlay.
+    warmup.position.set(player ? player.pos.x : 0, 0, player ? player.pos.z : 0);
+    const temporary: AnimatedModel[] = [];
+    const kinds: { type: MinionType; isSuper: boolean }[] = [
+      { type: 'melee', isSuper: false },
+      { type: 'ranged', isSuper: false },
+      { type: 'siege', isSuper: false },
+      { type: 'melee', isSuper: true },
+    ];
+    for (const team of ['blue', 'red'] as Team[]) {
+      kinds.forEach((kind, index) => {
+        const model = createMinionModel(kind.type, team, kind.isSuper);
+        model.group.position.set(
+          team === 'blue' ? -5.4 + index * 1.25 : 1.8 + index * 1.25,
+          0,
+          2.4,
+        );
+        warmup.add(model.group);
+        temporary.push(model);
+      });
+    }
+    const vfxPrewarm = this.vfx.createPrewarmGroup();
+    warmup.add(vfxPrewarm);
+    this.scene.add(warmup);
+    try {
+      if (this.bloomEnabled && this.composer) this.composer.render();
+      else this.renderer.render(this.scene, this.cameraController.camera);
+      warmup.visible = false;
+      this.prewarmRoot = warmup;
+      this.prewarmModels = temporary;
+      this.prewarmVfx = vfxPrewarm;
+      this.precompiled = true;
+    } catch (err) {
+      this.scene.remove(warmup);
+      for (const model of temporary) model.dispose();
+      this.vfx.disposePrewarmGroup(vfxPrewarm);
+      throw err;
+    }
+  }
+
+  isPrecompiled(): boolean {
+    return this.precompiled;
   }
 
   clearMatch(): void {
@@ -701,6 +771,7 @@ export class GameRenderer {
 
   private syncEntities(dt: number, sim: MatchSimulationApi): void {
     const seen = new Set<number>();
+    let newMinionViews = 0;
     for (const hero of sim.state.heroes) {
       seen.add(hero.id);
       let view = this.views.get(hero.id);
@@ -714,8 +785,13 @@ export class GameRenderer {
       seen.add(minion.id);
       let view = this.views.get(minion.id);
       if (!view) {
+        // A full wave spawns 24 minions in one simulation tick. Creating and
+        // uploading all of them in a single render frame produces a ~0.5s
+        // hitch, so bring them in gradually (4 per frame, ~100ms total).
+        if (newMinionViews >= MAX_NEW_MINION_VIEWS_PER_FRAME) continue;
         view = this.createMinionView(minion);
         this.views.set(minion.id, view);
+        newMinionViews++;
       }
       this.updateMinionView(view, minion, dt);
     }
@@ -1238,6 +1314,14 @@ export class GameRenderer {
     this.disposed = true;
     this.resizeObserver?.disconnect();
     this.clearViews();
+    if (this.prewarmRoot) {
+      for (const model of this.prewarmModels) model.dispose();
+      if (this.prewarmVfx) this.vfx.disposePrewarmGroup(this.prewarmVfx);
+      this.prewarmRoot.removeFromParent();
+      this.prewarmRoot = null;
+      this.prewarmModels = [];
+      this.prewarmVfx = null;
+    }
     this.vfx.dispose();
     this.world.dispose();
     this.selectionRing.removeFromParent();

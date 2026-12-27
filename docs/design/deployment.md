@@ -12,12 +12,13 @@
 | 线上地址 | **<https://tangkris1101-alt.github.io/wangzhe-arena/>** |
 | 部署方式 | GitHub Pages（GitHub Actions `deploy.yml`，静态构建产物 `dist/`） |
 | 仓库 | <https://github.com/tangkris1101-alt/wangzhe-arena> |
+| 当前版本 | v1.0.1（2026-12-27）：加载遮罩/跨局复用/首波预热/自适应画质等性能修复 |
 | CI 状态 | ✅ 全绿：[GitHub Actions CI](https://github.com/tangkris1101-alt/wangzhe-arena/actions/workflows/ci.yml) |
 | 线上验证 | ✅ 菜单 → 英雄选择（3D 预览挂载）→ 对局（10 英雄 / 18 塔）→ 胜利结算，**0 console error**（`scripts/verify-online.mjs`） |
 | 架构 | 纯静态：无后端、无数据库、无环境变量/密钥；浏览器直接访问 Pages |
 | 构建产物 | 约 1.8 MB（`dist/`）；哈希文件名，可长期缓存 |
 | 运行要求 | 桌面浏览器 + WebGL 2 + 硬件加速（推荐 Chrome / Edge） |
-| GPU 验收 | RTX 3070 + ANGLE D3D11：`test:e2e:gpu` 2/2、`bench:gpu` 极致 1440×900 55.5 fps；GitHub CI 无 GPU，固定 SwiftShader |
+| GPU 验收 | RTX 3070 + ANGLE D3D11：`test:e2e:gpu` 2/2（含加载/重开）、`bench:gpu` 极致 1440×900 空闲复测 59.2–59.6 fps；GitHub CI 无 GPU，固定 SwiftShader |
 | 许可 | 代码 MIT；运行时仅 `three`（MIT）；美术/音频全程序化原创 |
 
 > 验证命令：`node scripts/verify-online.mjs`（默认访问上述 URL）；也可用 `ONLINE_URL=http://127.0.0.1:4173/ node scripts/verify-online.mjs` 验证本地预览。脚本会检查菜单、选人 3D 预览、开局 10 英雄/18 塔，并输出 `console.error` / `pageerror` 数量。
@@ -94,8 +95,9 @@ npm run ci                  # check + playwright test（本地一键复现 CI）
 |---|---|---|
 | `quality` | `low` / `medium` / `high` | 覆盖画质设置（优先级高于 localStorage；`?quality=low` 适合低配/无头环境） |
 | `difficulty` | `easy` / `normal` / `hard` | 覆盖默认难度 |
+| `autoQuality` | `0` | 关闭连续低帧率自动降档（基准/性能排查用；默认开启） |
 
-示例：`http://127.0.0.1:5173/?quality=low&difficulty=hard`。URL 覆盖仅在本次加载生效，不会写回 localStorage；设置面板中的值会显示为覆盖后的结果。
+示例：`http://127.0.0.1:5173/?quality=low&difficulty=hard`、`http://127.0.0.1:5173/?quality=high&autoQuality=0`。画质/难度覆盖仅在本次加载生效，不会写回 localStorage；`autoQuality=0` 只关闭自动降档，不改变初始画质。设置面板中的值会显示为覆盖后的结果。
 
 ### 3.4 本地预览与线上一致
 
@@ -111,10 +113,10 @@ GitHub Pages 上运行的是 `dist/` 的静态文件；本地用 `npm run previe
 |---|---:|---:|---|
 | `dist/index.html` | 1.18 kB | 0.67 kB | 入口，含标题/描述/主题色/启动屏 |
 | `dist/assets/three-[hash].js` | 619.96 kB | 154.09 kB | Three.js（独立 chunk） |
-| `dist/assets/index-[hash].js` | 1,000.90 kB | 295.39 kB | 应用代码（模拟/渲染/UI/音频/数据） |
-| `dist/assets/index-[hash].css` | 186.90 kB | 34.27 kB | 主题、菜单、选人、HUD、叠层、结算等 |
+| `dist/assets/index-[hash].js` | 1,008.23 kB | 297.56 kB | 应用代码（模拟/渲染/UI/音频/数据） |
+| `dist/assets/index-[hash].css` | 188.82 kB | 34.64 kB | 主题、菜单、选人、HUD、叠层、结算等 |
 | `dist/favicon.svg` | ~0.7 kB | — | 站点图标（来自 `public/`） |
-| **合计** | **约 1.8 MB** | JS+CSS gzip 约 484 kB | 105 个模块；构建约 0.3–0.8s |
+| **合计** | **约 1.8 MB** | JS+CSS gzip 约 486 kB | 105 个模块；构建约 0.3–0.9s |
 
 - `build.target: 'es2022'`、`sourcemap: false`、`chunkSizeWarningLimit: 1800`；无静态资源外链（无字体/图片/音频下载），首屏仅加载 HTML + CSS + 两个 JS。
 - 如需进一步瘦身：按需懒加载 `render/models/**`、压缩/合并模型、分离 `ui/demo`（demo 仅 dev 使用，不进入生产入口）；见 [roadmap](./roadmap.md)。
@@ -151,12 +153,13 @@ GitHub Pages 上运行的是 `dist/` 的静态文件；本地用 `npm run previe
 
 - [ ] `npm run lint`（0 error）、`npm run typecheck`、`npm run test`（93/93）、`npm run build` 通过。
 - [ ] `npx playwright test` 2/2 通过（独占运行，避免并发截图任务）。
-- [ ] 可选（有 GPU 时）：`npm run test:e2e:gpu` 2/2 通过，`npm run bench:gpu` 记录当前硬件帧率并同步 testing.md §6.2；CI 仍验证 SwiftShader 回退。
+- [ ] 首局加载遮罩可见并在就绪后消失；重开约 2 秒、返回大厅再开正常；0:10 首波无明显长卡顿；无 console error。
+- [ ] 可选（有 GPU 时，空闲环境）：`npm run test:e2e:gpu` 2/2 通过，`npm run bench:gpu` 记录当前硬件帧率并同步 testing.md §6.2/§6.4；CI 仍验证 SwiftShader 回退。
 - [ ] `npm run build` 后本地 `npm run preview` 按 §7 抽查关键流程；无 console error。
 - [ ] CI 与 Deploy 工作流均为绿；`verify-online.mjs` 线上通过。
 - [ ] 线上验证 4 步：菜单加载 → 选人 3D 预览挂载 → 开局 10 英雄/18 塔 → `debugWin` 或真实对局结算；截图/控制台干净。
 - [ ] 截图资产更新（`scripts/capture-screenshots.mjs` → `docs/screenshots/`，1440×900）；`README.md` 图片链接可访问。
-- [x] 版本号：游戏展示版本 `GAME_VERSION`（`src/game/data/constants.ts`）与 `package.json#version`、README/文档一致，均为 `1.0.0`。
+- [x] 版本号：游戏展示版本 `GAME_VERSION`（`src/game/data/constants.ts`）与 `package.json#version`、README/文档一致，均为 `1.0.1`。
 - [ ] 许可与合规文件存在且一致：`LICENSE`（MIT）、`THIRD_PARTY_NOTICES.md`、`CONTRIBUTING.md`；非官方声明出现在 README 与游戏主菜单页脚。
 - [ ] 新增依赖/素材已登记到 `THIRD_PARTY_NOTICES.md`，无官方/第三方未授权素材。
 - [ ] `docs/design/**`、`docs/README.md`、根 `README.md` 链接有效；数值文档与 `src/game/data/**` 一致。
@@ -205,7 +208,8 @@ ONLINE_URL=http://127.0.0.1:4173/ node scripts/verify-online.mjs
 | 本地 `playwright test` 立刻失败 | 未构建 / 端口 4173 被占用 / 浏览器未安装 | `npm run build`；关闭占用 4173 的进程；`npx playwright install chromium` |
 | `npm run dev` 或 `preview` 启动失败 | `strictPort: true` 端口被占用 | 关闭占用 5173/4173 的进程（或使用 `--port` 覆盖，但 E2E 依赖 4173） |
 | 启动后显示“未能启动 3D 渲染器” | 浏览器不支持 WebGL 2 / 禁用硬件加速 / 远程桌面/虚拟机软件渲染 | 换 Chrome/Edge 并开启硬件加速；`chrome://gpu` 检查 WebGL；更新显卡驱动；`?quality=low` 仍失败则环境不支持 WebGL |
-| 画面很卡、FPS 低 | 高画质 + 集显/软件渲染；后台任务占用 | 设置 → 画质“流畅”；确认软件渲染已被自动检测；关闭其他 GPU/CPU 任务；`?quality=low` |
+| 画面很卡、FPS 低 | 高画质 + 集显/软件渲染；同机视频渲染/编译/远程桌面抢占；自适应降档触发 | 先确认 `getAppState().quality`（可能已自动从 high 降档）；设置 → 画质“流畅”；关闭其他 GPU/CPU 任务（曾观测到同机其它渲染任务把 59 fps 压到 27 fps 或更低）；`?quality=low`、`?autoQuality=0` 做对照；远程桌面请在主机直连或降低串流分辨率再测 |
+| 首局加载很久 / 重开很快 | 首局需冷编译约 108 个着色器程序（约 8–10 秒，弱机更久）；重开复用缓存 （约 2 秒） | 看加载遮罩阶段文字是否推进；首局等待属预期；若明显超过 20 秒，检查是否强制 SwiftShader/远程桌面/后台任务；`chrome://gpu` 确认硬件加速 |
 | 没有声音 | 浏览器自动播放策略；系统静音；音量设置为 0 | 先在页面内点击或按键解锁音频；检查设置与系统音量；换浏览器验证 |
 | 设置不保存 | 隐私模式/禁用 localStorage；存储损坏 | 代码会静默降级为内存设置；检查浏览器存储策略；`localStorage.removeItem('wangzhe-arena:settings:v1')` 重置 |
 | 线上版本旧 | Pages CDN 缓存 / 部署未完成 | 查看 Actions 最新运行；强刷或无痕窗口；等待一分钟 |

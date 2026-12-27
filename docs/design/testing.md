@@ -28,17 +28,18 @@
 
 | 检查 | 命令 | 结果 | 证据 |
 |---|---|---|---|
-| Lint | `npm run lint` | ✅ 通过：**0 errors / 40 warnings**（未使用变量、`prefer-const` 等非阻断告警；随清理递减） | 本地运行；CI Lint 步骤通过 |
+| Lint | `npm run lint` | ✅ 通过：**0 errors / 39 warnings**（未使用变量、`prefer-const` 等非阻断告警；随清理递减） | 本地运行；CI Lint 步骤通过 |
 | 类型检查 | `npm run typecheck` | ✅ 通过（`tsc --noEmit`，strict） | 本地 + CI |
 | 单元测试 | `npm run test` | ✅ **93 / 93**（4 文件；约 31–47s，视机器负载） | 本地 2026-12-27 复跑；CI Unit 步骤通过 |
 | 构建 | `npm run build` | ✅ 105 模块；约 1.8 MB；约 0.3s | 本地 + CI |
-| E2E | `npx playwright test` | ✅ **2 / 2 通过**（约 2–4 分钟，视 CPU 负载；Chromium headless） | CI E2E 步骤；lead 本地 2026-12-27 复跑 |
-| GPU E2E | `npm run test:e2e:gpu` | ✅ **2 / 2 通过**（RTX 3070 + ANGLE D3D11：25.1s + 11.0s；断言硬件 WebGL） | 本地 2026-12-27 实测；日志打印 NVIDIA D3D11 渲染器 |
-| GPU 基准 | `npm run bench:gpu` | ✅ 1440×900 极致 **55.5 fps** / 18.0ms / 模拟 0.99×；1080p 极致 56.5 fps | 本地 RTX 3070；详见 §6.2 |
+| E2E | `npx playwright test` | ✅ **2 / 2 通过**（约 2–4 分钟，最近本地 3.3 分钟；Chromium headless） | CI E2E 步骤；lead 本地 2026-12-27 复跑 |
+| GPU E2E | `npm run test:e2e:gpu` | ✅ **2 / 2 通过**（RTX 3070 + ANGLE D3D11；含加载/重开/大厅再开局；断言硬件 WebGL） | 本地 2026-12-27 实测；日志打印 NVIDIA D3D11 渲染器；耗时随冷编译/并发负载波动 |
+| GPU 基准 | `npm run bench:gpu` | ✅ 1440×900 极致空闲复测 **59.2–59.6 fps**（p95 16.7–16.8ms）；1080p 极致 56.5 fps（前次） | 本地 RTX 3070；详见 §6.2 |
+| 启动 / 首波优化 | rAF 帧间隔 + 里程碑计时 | ✅ 首局加载遮罩全程显示；冷编译约 8–10 秒；重开约 2 秒；0:10 毛刺降至 50–83ms | 本地 RTX 3070 / 1440×900 极致；详见 §6.4 |
 | CI | GitHub Actions | ✅ 全绿 | [GitHub Actions CI](https://github.com/tangkris1101-alt/wangzhe-arena/actions/workflows/ci.yml) |
 | 线上验证 | `node scripts/verify-online.mjs` | ✅ 通过：菜单 → 选人 3D 预览 → 对局（10 英雄 / 18 塔）→ 胜利结算，0 console error | [在线地址](https://tangkris1101-alt.github.io/wangzhe-arena/) |
 
-> **E2E 运行提示**：默认 E2E 使用 SwiftShader 软件渲染，CPU 占用高。文档核对期间，在一次与截图/其他浏览器任务并发的本地重跑中，首个用例超时；独占运行（lead 复跑）与 CI 均为 2/2 通过。建议本地重跑 E2E 时不要并行执行截图脚本；CI 已设置 `retries: 2` 与 300s 用例超时，请以完整 CI 结果为准。有独立显卡时改用 `npm run test:e2e:gpu`（RTX 3070 上约 36 秒），但正式门禁仍以默认 SwiftShader 路径和 CI 结果为准。
+> **E2E 运行提示**：默认 E2E 使用 SwiftShader 软件渲染，CPU 占用高。文档核对期间，在一次与截图/其他浏览器任务并发的本地重跑中，首个用例超时；独占运行（lead 复跑）与 CI 均为 2/2 通过。建议本地重跑 E2E 时不要并行执行截图脚本；CI 已设置 `retries: 2` 与 300s 用例超时，请以完整 CI 结果为准。有独立显卡时改用 `npm run test:e2e:gpu`（独占约 1 分钟，冷编译或并发时 1–2 分钟），但正式门禁仍以默认 SwiftShader 路径和 CI 结果为准。
 
 ---
 
@@ -116,12 +117,12 @@ npx vitest run tests/unit/ai.test.ts -t "难度"     # 名称过滤
 
 | # | 用例 | 步骤与断言 |
 |---|---|---|
-| 1 | 完整流程：菜单/图鉴/设置/选人/商店/暂停/计分板/战斗/投降/结算 | 进入 `/` → 主菜单可见 → 图鉴（≥8 个英雄卡）→ 玩法说明（含 Q/E/R/F 文案）→ 设置开关（`showDamageNumbers` 改变并恢复）→ 选人（选择妲己、`playerRole='mid'`、双方各 5 人、10 英雄不重复、`#hero-preview-host canvas` 挂载）→ 开局（10 英雄 / 18 塔 / 10 营地 / 2 水晶；玩家为妲己）→ `P` 商店（暂停、购买疾步之靴、金币减少、`P` 关闭恢复）→ `Esc` 暂停/恢复 → 按住 `Tab` 计分板（含妲己）→ `WASD` 位移 > 1 格 → 右键移动产生移动指令 → `B` 回城 + `debugAdvance(4.5)` 完成 → `Q` 技能进入冷却 → 将敌方英雄放到身边，左键点击造成伤害 → `Esc` → 投降二次确认 → 失败结算 → 返回大厅 → 断言 0 pageerror / 0 console.error |
-| 2 | 胜利结算、再来一局与暂停返回大厅 | 从菜单选后羿开局 → `debugWin('blue')` → 胜利结算（含“胜利”）→ 再来一局（仍在 game、非暂停）→ `Esc` → 返回大厅二次确认 → 主菜单 → 0 pageerror / 0 console.error |
+| 1 | 完整流程：菜单/图鉴/设置/选人/商店/暂停/计分板/战斗/投降/结算 | 进入 `/` → 主菜单可见 → 图鉴（≥8 个英雄卡）→ 玩法说明（含 Q/E/R/F 文案）→ 设置开关（`showDamageNumbers` 改变并恢复）→ 选人（选择妲己、`playerRole='mid'`、双方各 5 人、10 英雄不重复、`#hero-preview-host canvas` 挂载）→ 开局（加载遮罩 `#match-loading.is-visible` 可见、就绪后隐藏；10 英雄 / 18 塔 / 10 营地 / 2 水晶；玩家为妲己）→ `P` 商店（暂停、购买疾步之靴、金币减少、`P` 关闭恢复）→ `Esc` 暂停/恢复 → 按住 `Tab` 计分板（含妲己）→ `WASD` 位移 > 1 格 → 右键移动产生移动指令 → `B` 回城 + `debugAdvance(4.5)` 完成 → `Q` 技能进入冷却 → 将敌方英雄放到身边，左键点击造成伤害 → `Esc` → 投降二次确认 → 失败结算 → 返回大厅 → 断言 0 pageerror / 0 console.error |
+| 2 | 胜利结算、再来一局、暂停返回大厅与大厅再次开局 | 从菜单选后羿开局（校验加载遮罩）→ `debugWin('blue')` → 胜利结算（含“胜利”）→ 再来一局（加载遮罩隐藏后仍在 game、非暂停）→ `Esc` → 返回大厅二次确认 → 主菜单 → 再次从大厅选人开局（复用渲染器；`#game-stage.is-active`、10 英雄、`getAppState().loading=false`）→ 0 pageerror / 0 console.error |
 
 - 截图产物：`test-results/hero-select.png`、`shop.png`、`gameplay.png`、`postgame-defeat.png`、`postgame-victory.png`（失败时另有 trace/video）。
 - E2E 依赖真实生产构建与 WebGL；`base: './'` 使其同样适用于子路径部署。
-- GPU 模式下两用例在本机 RTX 3070 用时 **25.1s + 11.0s**（合计约 36s），远快于 SwiftShader 的 2–4 分钟；此模式还验证了浏览器硬件加速 + ANGLE 下的完整对局链路，而不仅是简单的 WebGL 上下文探测。
+- GPU 模式在本机 RTX 3070 上 2/2 通过；最近独占测得 40.9s + 17.7s（约 1 分钟），冷编译或并发负载下约 1–2 分钟，仍快于 SwiftShader 的 2–4 分钟；此模式还验证了浏览器硬件加速 + ANGLE 下的完整对局链路，而不仅是简单的 WebGL 上下文探测。
 
 **运行**：
 
@@ -214,7 +215,7 @@ npm run bench:gpu                    # 高画质 GPU 基准（默认 1440×900�
 | 计分板 | 按住 `Tab` 显示双方 KDA/补刀/金币/伤害/承伤/治疗/装备；松开隐藏；窗口失焦自动隐藏。 |
 | 暂停 | `Esc` 暂停/恢复；暂停中音乐降低、模拟冻结；设置可改；投降/返回大厅需二次确认。 |
 | 播报 | 一血、击杀、连杀、推塔、水晶告急、暴君/主宰、突然死亡公告与音效；击杀播报与播报条不重叠。 |
-| 性能 | RTX 3070 已实测：极致 1440×900 55.5 fps、1080p 56.5 fps、2× DPR 56.4 fps；中端集显目标 ≥ 50–60 FPS；低画质明显减负；长时间对局后无内存持续上涨（观察 10 分钟以上）；切换标签页自动暂停。 |
+| 性能 | RTX 3070 空闲实测：极致 1440×900 59.2–59.6 fps（p95 16.7–16.8ms；此前 55.5 fps）、1080p 56.5 fps、2× DPR 56.4 fps；首局加载约 8–10 秒、重开约 2 秒；0:10 首波毛刺约 50–83ms；中端集显目标 ≥ 50–60 FPS；低画质明显减负；长时间对局后无内存持续上涨（观察 10 分钟以上）；切换标签页自动暂停。 |
 
 ### 5.4 对局流程
 
@@ -225,6 +226,9 @@ npm run bench:gpu                    # 高画质 GPU 基准（默认 1440×900�
 - [ ] 再来一局：新对局重置计时、金币、装备、兵线与 AI；`Esc`→返回大厅确认后回主菜单且音乐切回菜单；无残留对象/报错。
 - [ ] 三路兵线持续出兵、每 3 波炮车、每队 45 上限；10 个营地按 20s/60s/65s/90s/120s 刷新；红/蓝/暴君/主宰 Buff 与倒计时显示正确；主宰先锋三路推进。
 - [ ] 泉水/复活：阵亡后按 `7 + 1.9×等级` 秒复活；复活位置在基地出生点并回满状态。
+- [ ] 加载体验：首次开局显示加载遮罩（标题/阶段文字/进度条/徽记动画），就绪后消失；重开与返回大厅再开约 2 秒并复用渲染器；控制台无 error。
+- [ ] 首波体验：0:10 首波兵线无长时间卡死（空闲 RTX 3070 约 50–83ms 毛刺）；首次技能/投射物/区域特效没有约 200ms 的冻结。
+- [ ] 自适应画质：用 CPU 节流或弱机持续低帧率，确认自动降一档并 toast；在设置里手动改回后本局不再自动调整；`?autoQuality=0` 时保持固定档位。
 
 ### 5.5 截图与线上
 
@@ -242,19 +246,21 @@ npm run bench:gpu                    # 高画质 GPU 基准（默认 1440×900�
 |---|---|
 | 上限 | 每队存活小兵 45；弹道 160；区域效果 80；HUD 刷新 80ms；AI 思考 0.14–0.55s；团队协调 ~0.3s；单帧最多追 12 个模拟步（累加器上限 0.75s）；相机距离 >62 格隐藏实体视图 |
 | 画质 | 流畅（0.65x、无阴影/Bloom/点光、粒子 0.32、草 0.25、隐藏小型装饰；软件渲染 3D 再乘 0.75 = 0.4875x） / 均衡（1.25x、1024 阴影、Bloom、粒子 0.75、草 0.65） / 极致（2.0x、2048 阴影、Bloom、粒子/草 1.0） |
-| 构建 | 约 1.8 MB：`index.html` 1.18 kB、CSS 186.90 kB（gzip 34.27）、`three` 619.96 kB（gzip 154.09）、`index` 1,000.90 kB（gzip 295.39） |
-| 运行时观测 | `window.__HONOR_ARENA__.getAppState()` → `fps`（0.5s 平滑）、`loop.{frames,pausedFrames,steps,dtSum}`；设置 → 显示 FPS；`scripts/benchmark.mjs`（SwiftShader low / `--gpu` 硬件 GPU）；DevTools Performance / Memory 面板观察 draw call、三角量与堆内存 |
+| 构建 | 约 1.8 MB：`index.html` 1.18 kB、CSS 188.82 kB（gzip 34.64）、`three` 619.96 kB（gzip 154.09）、`index` 1,008.23 kB（gzip 297.56） |
+| 运行时观测 | `window.__HONOR_ARENA__.getAppState()` → `fps`（0.5s 平滑）、`quality`、`loading`、`loop.{frames,pausedFrames,steps,dtSum}`；设置 → 显示 FPS；`scripts/benchmark.mjs`（SwiftShader low / `--gpu` 硬件 GPU，固定 `?autoQuality=0`）；DevTools Performance / Memory 面板观察 draw call、三角量与堆内存 |
 | 软件渲染 | 自动检测 SwiftShader/llvmpipe → 自动“流畅”并进一步降到 0.4875x 3D 分辨率；截图与默认 E2E 在 SwiftShader 下运行较慢属预期；实测 2.74–2.9 fps、模拟速度 0.92–0.94× |
 | 性能 A/B | 优化前 1.66 fps / 602ms / 模拟 0.44×；优化后 2.74–2.9 fps / 345–365ms / 0.92–0.94×（`scripts/benchmark.mjs`，SwiftShader low，1440×900） |
-| GPU 实测 | RTX 3070 + ANGLE D3D11：极致 1440×900 55.5 fps / 18.0ms / 模拟 0.99×；1080p 56.5 fps；2× DPR 56.4 fps；GPU E2E 2/2 通过（36.1s） |
+| GPU 实测 | RTX 3070 + ANGLE D3D11：1440×900 极致空闲复测 59.2–59.6 fps（p95 16.7–16.8ms、模拟 1.00×）；此前 55.5 fps；1080p 56.5 / 2× DPR 56.4 fps；GPU E2E 2/2 通过（耗时随冷编译/并发负载波动） |
+| 启动 / 首波 | 首局冷编译约 8–10 秒（加载遮罩+进度）；复用后重开约 2 秒；0:10 首波卡顿由 783ms+200ms 降至 50–83ms |
+| 自适应画质 | 开局 5s 后连续约 1.5s 平均 FPS < 35：极致 → 均衡 → 流畅，提示并持久化；手动改回后本局不再调整；`?autoQuality=0` 关闭；CPU 20× 节流下手工验证高→中→低与 toast |
 
-**未建立自动性能门槛**：没有 Lighthouse/Cypress 性能预算或 CI FPS 断言；以上为设计护栏、本地基准与观测。后续可增加性能基线快照比对与集显/低端设备抽检（见 [roadmap](./roadmap.md)）。
+**未建立 CI 性能门槛**：没有 Lighthouse/Cypress 性能预算或 CI FPS 断言；游戏内已有基于 FPS 的**自适应降档**（不是测试门禁），但仍需人工用 CPU 节流/弱机验证；后续可增加性能基线快照比对与集显/低端设备抽检（见 [roadmap](./roadmap.md)）。
 
 ### 6.2 GPU 实测（RTX 3070 · ANGLE D3D11）
 
 **目的**：证明测试与基准不仅能跑 SwiftShader 软件回退，也能通过 ANGLE 调用真实 GPU 渲染；同时给出真实硬件上的可复现性能基线。默认 CI 不依赖 GPU，GPU 模式是本地验收项。
 
-**环境**：Windows；NVIDIA GeForce RTX 3070；Chromium headless（Playwright 1.66）；`--enable-gpu --ignore-gpu-blocklist --use-angle=d3d11`；Node 25.9；每项采样 16s；页面地址 `/?quality=<预设>`。通过 `WEBGL_debug_renderer_info` 读到的渲染器为：
+**环境**：Windows；NVIDIA GeForce RTX 3070；Chromium headless（Playwright 1.66）；`--enable-gpu --ignore-gpu-blocklist --use-angle=d3d11`；Node 25.9；每项采样 16s；页面地址 `/?quality=<预设>&autoQuality=0`（基准固定档位，避免低帧率自动降档影响对比）。通过 `WEBGL_debug_renderer_info` 读到的渲染器为：
 
 ```text
 ANGLE (NVIDIA, NVIDIA GeForce RTX 3070 (0x00002484) Direct3D11 vs_5_0 ps_5_0, D3D11)
@@ -264,13 +270,14 @@ ANGLE (NVIDIA, NVIDIA GeForce RTX 3070 (0x00002484) Direct3D11 vs_5_0 ps_5_0, D3
 
 | 设置 | 画质 | 分辨率 / 像素比 | 平均帧率 | 帧耗时 | 模拟速度 |
 |---|---|---|---:|---:|---:|
-| 1440×900 · 1× DPR | 极致 high | 1440×900 / 1.0 | 55.52 fps | 18.0 ms | 0.99× |
+| 1440×900 · 1× DPR | 极致 high | 1440×900 / 1.0 | 55.52 → 59.2–59.6 fps | 18.0 → 16.8 ms | 0.99 → 1.00× |
 | 1920×1080 · 1× DPR | 极致 high | 1920×1080 / 1.0 | 56.46 fps | 17.7 ms | 1.00× |
 | 1440×900 · 2× DPR | 极致 high | 2880×1800 / 2.0 | 56.38 fps | 17.7 ms | 1.00× |
 | 1440×900 · 1× DPR | 均衡 medium | 1440×900 / 1.0 | 55.84 fps | 17.9 ms | 0.99× |
 | 1440×900 · 1× DPR | 流畅 low | 1440×900 / 0.65 | 57.47 fps | 17.4 ms | 1.00× |
 
-- 所有档位集中在 **55.5–57.5 fps**，接近 60Hz 垂直同步上限；高画质相对低画质没有明显掉帧，模拟速度 0.99–1.00×。该结果仅代表 RTX 3070 台式机，不代表集显/移动端。
+- 首次采样所有档位集中在 **55.5–57.5 fps**；完成启动/横幅/预热优化后，在空闲环境用「安装版 Chrome」与 Playwright Chromium 复测 1440×900 极致为 **59.2–59.6 fps**（p95 16.8ms；单次首波毛刺 50–83ms），模拟速度 1.00×。其他分辨率/档位未在优化后全部重测，表中保留前次数据。该结果仅代表 RTX 3070 台式机，不代表集显/移动端。
+- **负载敏感**：同一构建、同一脚本在诊断期间因同机其它 CPU/GPU 任务（其它无头浏览器渲染、编译等）出现过 52.6、27.5 乃至 11.7 fps；当这些任务结束后恢复到 59 fps 左右。对比性能必须保证机器空闲，并在报告中记录并发负载。
 - 低画质流程未被软件回退逻辑误降分辨率：在 GPU 上 `pixelRatio=0.65`、画布 1440×900 → 936×585；只有 SwiftShader 才叠乘 0.75（0.4875×、1440×900 → 702×438）。
 
 **整帧渲染统计**（`renderer.info`，关闭 `autoReset` 后累加并按呈现帧数取平均；高/中画质包含阴影、Bloom 与后处理 pass，不能与单 pass 几何量直接比较）：
@@ -290,7 +297,7 @@ ANGLE (NVIDIA, NVIDIA GeForce RTX 3070 (0x00002484) Direct3D11 vs_5_0 ps_5_0, D3
 
 优化后画布降到 702×438（软件模式 0.4875×），整帧约 666 draw calls / 50.8 万三角；模拟追帧接近实时，帧耗时较优化前下降约 40%–43%。该路径用于无 GPU 的 CI 与低端回退，不代表硬件 GPU 帧率。
 
-**GPU E2E**：`npm run test:e2e:gpu` 在 RTX 3070 上 **2 / 2 通过**，两个用例分别用时 **25.1s** 与 **11.0s**；关闭手动 preview 后由 `webServer` 自动启动复跑一次，结果为 25.9s + 11.3s、同样 2/2 通过。日志输出：
+**GPU E2E**：`npm run test:e2e:gpu` 在 RTX 3070 上 **2 / 2 通过**。用例在原有流程上增加了加载遮罩校验（首次开局必须可见、就绪后隐藏）、休息室「再来一局」、暂停返回大厅，以及从大厅再次开局（验证渲染器复用与场景恢复）；最近独占复跑为 40.9s + 17.7s（合计 58.6s），冷编译或并发负载下约 1–2 分钟。日志输出：
 
 ```text
 [gpu-e2e] WebGL: ANGLE (NVIDIA, NVIDIA GeForce RTX 3070 (0x00002484) Direct3D11 vs_5_0 ps_5_0, D3D11) · Google Inc. (NVIDIA)
@@ -320,20 +327,51 @@ BENCH_DPR=2 node scripts/benchmark.mjs --gpu
 | 音频 | 需用户手势解锁；无 Web Audio 时静默降级（不影响玩法）。 |
 | 无 WebGL | 显示中文致命错误层（提示更换浏览器/开启硬件加速）；初始化失败会 `console.error` 并显示错误原因。 |
 
+### 6.4 加载、重开与首波卡顿优化（v1.0.1）
+
+**问题定位**（RTX 3070 空闲环境、生产构建）：
+
+- 在 1440×900 极致画质下，平均帧率本可到 57.8–59 fps、p95 16.8ms；但点击开始后主线程会被场景构建与 WebGL 着色器编译阻塞约 **7.8 秒**（2560×1440@1.5 实测；low 画质约 5.7 秒），期间没有任何加载反馈，体感像“卡死”，且每次重开都重复。
+- DevTools CPU Profile（开发构建，7.96s 启动）：`getProgramInfoLog` 占 **4.9 秒（61.6%）**、`getExtension` 约 0.69 秒，几何/模型构建合计约 1 秒——冷启动瓶颈是着色器编译，不是几何生成。
+- 开局 0:10 首波兵线出现 **783ms** 长帧，随后约 250ms 内有多次 100–280ms 毛刺；0:20 左右首次技能/特效还会再触发约 200ms 毛刺。对比实验：给 `.hud-banner` 注入 `animation:none; filter:none` 后，0:10 的毛刺完全消失——主因是「全军出击」横幅动画中的 `filter: blur`、`letter-spacing` 与大面积文字重绘，而非小兵渲染本身。
+
+**已落地措施**：
+
+1. **可见加载与分阶段启动**：`startMatch()` 改为异步流程，先显示 `#match-loading` 遮罩（标题/阶段文字/进度条/旋转徽记/提示），每个阶段之间让出一帧；构建峡谷、创建实体、编译预热、进入战场各阶段依次更新。首次加载提示“首次进入会编译场景着色器…”，避免被误认为挂起。
+2. **渲染器/世界/着色器跨局复用**：`GameRenderer` 不再每局销毁；`returnToMenu()` 只清实体视图并隐藏画布，下次开局复用同一 WebGL 上下文、世界、几何缓存和程序缓存；画质变化时重建世界，退出/刷新时统一释放。`teardownMatch(keepRenderer)` 管理生命周期。
+3. **首波/首次技能预热**：加载阶段渲染一次“预热场景”——包含 4 种小兵 × 2 队（含主宰先锋）、12 种投射物形状与 12 种区域地面材质，以及全部预分配 VFX 与后处理。预热模型与材质**保持隐藏**而不是释放（释放会把程序与几何缓存一起清掉，首波重新编译）；只在渲染器 `dispose()` 时释放。这覆盖了后续的首次兵线与首次技能。
+4. **首波分摊**：24 个小兵视图按每帧 4 个分批创建（约 0.1 秒内到齐）；所有血条共享 1 个背景几何 + 1 个左对齐几何（原每个血条 3 个新 `PlaneGeometry`，首波一次多出 72 个 GPU 缓冲）。
+5. **只合成动画的横幅**：保留渐变字、描边与静态投影，但关键帧只动画 `opacity/transform`；移除 `filter: blur(...)` 与 `letter-spacing` 补间，并加 `will-change: transform, opacity`（仅显示时）。视觉风格保留，首波不再触发大范围重绘。
+6. **自适应画质**：开局 5 秒后，每 0.5 秒看一次平滑 FPS；连续 3 次（约 1.5 秒）< 35 且页面可见、未暂停时，按 high → medium → low 降一档，toast 告知并写入设置；手动改画质后本局关闭自动监控；`?autoQuality=0` 完全关闭。基准脚本固定带 `autoQuality=0`。
+7. **未采用 `compileAsync`**：实测 `compileAsync` 生成约 106 个程序耗时 3.3s，随后首次渲染仍新增 96 个程序并阻塞 5.4s，程序总数翻到约 202，冷启动反而到 11.4 秒；因此改为“遮罩下的同步预热渲染 + 保留预热材质”，把编译固定在前台可见的加载阶段。
+
+**优化前后对比**（RTX 3070 / ANGLE D3D11 / 1440×900 / 极致 high，空闲为主）：
+
+| 指标 | 优化前 | 优化后 |
+|---|---|---|
+| 点击开始 → 可操作 | 约 7.8 秒无反馈冻结；每次重开重建 | 首局约 8–10 秒带进度加载（实测 9.8 秒）；重开/大厅再开约 2.0 秒 |
+| 0:10 首波长帧 | 约 783ms，随后多次 100–280ms | 单次约 50–83ms；0:20 的约 200ms 毛刺不再出现 |
+| 1440×900 极致帧率 | 57.8–59 fps（p95 16.8ms） | 59.2–59.6 fps（p95 16.7–16.8ms，模拟 1.00×） |
+| 着色器程序/缓存 | 每次开局重新编译 | 首局预热后跨局复用；首局程序约 108 个 |
+
+> 说明：首局为了预热未来才会出现的材质，冷编译总时长比原来略长（约 8–10 秒 vs 7.8 秒），但全程有加载反馈、可预期，并且换掉了后面两次明显卡顿与每次重开的重复等待；重开收益最大。若同机存在其它 GPU/CPU 重任务，启动耗时与帧率都会显著变差（实测同一构建曾因外部负载降到 52.6 / 27.5 / 11.7 fps），请先排除后台任务或远程桌面串流影响。
+
+**验证**：E2E 已断言首次开局的加载遮罩出现与隐藏、重开的遮罩隐藏、返回大厅后再次开局（`#game-stage.is-active`、10 英雄、`loading=false`）；自适应降档用 CDP CPU 20× 节流手工验证（high → medium → low，两条 toast 出现，并写入设置）。
+
 ---
 
 ## 7. 调试与复现
 
 | 场景 | 方法 |
 |---|---|
-| 复现指定对局 | `__HONOR_ARENA__.startMatch({ seed: 42, playerHeroId: 'daji', playerRole: 'mid', difficulty: 'normal' })`；同种子同操作可复现 |
+| 复现指定对局 | `await __HONOR_ARENA__.startMatch({ seed: 42, playerHeroId: 'daji', playerRole: 'mid', difficulty: 'normal' })`；同种子同操作可复现。`startMatch` 现在返回 Promise（加载遮罩/预编译完成后 resolve）；也可直接点 UI「开始对局」 |
 | 快进时间 | `__HONOR_ARENA__.debugAdvance(60)`（1/30 步进并刷新事件/HUD）；`sim.debugSetTime()` 对齐波次 |
 | 直接判胜 | `__HONOR_ARENA__.debugWin('blue')`；`debugWin` 只销毁对方水晶 |
 | 单测复现 | 参考 `tests/unit/sim.test.ts` 中 `castSkill`/`debugSpawnMonster` 等用法 |
 | 查看 AI 行为 | `getAIController().bots`、`coordinator`、`stats`；AI-vs-AI 测试用 `controlPlayer: true` |
 | 线上验证 | `node scripts/verify-online.mjs`；`ONLINE_URL=...` 可换地址 |
 | E2E 失败 | 查看 `test-results/**/error-context.md`、trace（`npx playwright show-trace`）与 video；CI 下载 `playwright-report` artifact |
-| 性能问题 | 先看 `getAppState().fps` 与 `loop`；尝试 `?quality=low`；确认硬件加速未被禁用；用 DevTools Performance 面板定位 draw call / 三角量 / 长任务 |
+| 性能问题 | 先看 `getAppState().fps`、`quality`、`loading` 与 `loop`；确认没有触发自动降档（`?autoQuality=0` 可固定档位）；尝试 `?quality=low`；确认硬件加速未被禁用、后台没有其它 GPU/CPU 重任务与远程桌面串流；用 DevTools Performance 面板定位 draw call / 三角量 / 长任务 |
 
 **常见测试故障**：
 
@@ -341,6 +379,8 @@ BENCH_DPR=2 node scripts/benchmark.mjs --gpu
 |---|---|
 | Playwright 等待 `webServer` 超时 | 端口 4173 被占用或 `strictPort` 冲突；先 `npm run build`；杀掉占用进程或复用已启动的 preview |
 | E2E 超时 / 极慢 | 并发截图或浏览器任务抢占 CPU；独占运行；CI 环境检查 SwiftShader 是否可用 |
+| 加载遮罩看起来停留很久 | 首局需冷编译全部材质（约 8–10 秒，弱机更久）；确认标题/阶段文字在推进、没有报错；之后的重新开局会复用缓存（约 2 秒）；若机器同时有渲染/编译任务，先释放资源 |
+| 游戏自动变糊 / 画质被改 | 连续 FPS < 35 触发了自适应降档；设置中可改回（本局不再自动改）；基准/排查用 `?autoQuality=0`；根本原因可能是集显、远程桌面或后台抢 GPU |
 | 单测失败但本地通过 | 依赖真实时间的断言？全部用模拟步进；检查 Node 版本（≥22.12）；清除 Vitest 缓存 |
 | `npm run build` 类型错误 | 先 `npm run typecheck` 定位；检查是否改了 `types.ts` 而漏改引用 |
 | 线上白屏/资源 404 | 检查 `vite.config.ts` 的 `base: './'` 与 Pages 路径是否 `/wangzhe-arena/`；确认 `deploy.yml` 成功；强刷 / 检查 Pages 设置 |
@@ -352,7 +392,7 @@ BENCH_DPR=2 node scripts/benchmark.mjs --gpu
 - **新增英雄/技能**：在 `sim.test.ts` 补「技能可施放 + 命中/治疗/护盾 + 失败路径 + 关键机制/被动」；在 `data.test.ts` 的定位覆盖与技能完整性断言中自动覆盖；必要时在 `ai.test.ts` 补 AI 施法顺序。
 - **新增装备**：在 `sim.test.ts#items` 补购买/出售/被动触发/冷却/优先级边界；`data.test.ts` 校验价格与字段。
 - **AI 改动**：保持确定性与性能断言；新增行为需同时验证 easy/normal/hard 的可观察差异，避免只写“跑完不崩”。
-- **UI / 新界面**：E2E 用 `data-*` 钩子选择器，断言真实状态（`getSim`/`getSnapshot`）而非仅文本；新增主流程时优先扩展现有 serial 用例或新建独立用例；默认 SwiftShader 路径约 2–4 分钟，GPU 模式约 36 秒，避免无谓等待。
+- **UI / 新界面**：E2E 用 `data-*` 钩子选择器，断言真实状态（`getSim`/`getSnapshot`）而非仅文本；新增主流程时优先扩展现有 serial 用例或新建独立用例；默认 SwiftShader 路径约 2–4 分钟，GPU 模式独占约 1 分钟、冷编译/并发时 1–2 分钟，避免无谓等待。
 - **渲染 / 性能改动**：跑默认 SwiftShader 基准与 `npm run bench:gpu` 对照；涉及画质/渲染路径时再跑 `npm run test:e2e:gpu`，确认没有误触发软件回退或破坏高画质路径。
 - **数值改动**：同步 `balance.md`、`data.test.ts` 与 `sim.test.ts` 中硬编码期望；优先用常量/公式断言而非魔法数字。
 - **性能改动**：用 `getAppState().loop`、DevTools 或新增基准记录前后对比；避免在循环内新增每帧 A* 或 DOM 重建。
@@ -363,11 +403,13 @@ BENCH_DPR=2 node scripts/benchmark.mjs --gpu
 
 | 项 | 说明 | 建议 |
 |---|---|---|
-| Lint 告警 | 40 条 warning（未使用变量/常量、`prefer-const`），0 error；`docs/**`、`dist/**` 等被忽略（随清理递减） | 逐步清理；暂不阻断 CI |
+| Lint 告警 | 39 条 warning（未使用变量/常量、`prefer-const`），0 error；`docs/**`、`dist/**` 等被忽略（随清理递减） | 逐步清理；暂不阻断 CI |
 | 无覆盖率门禁 | 未接入 `@vitest/coverage-v8`，无覆盖率报告/阈值 | 后续接入；优先保证规则路径覆盖 |
 | 无视觉回归 | 截图需人工查看；E2E 只断言关键 DOM/状态 | 可加像素阈值对比（注意字体/GPU 差异） |
 | 跨浏览器空白 | 仅 Chromium 自动化；Firefox/Safari 与移动端未验证 | 发布前手工抽查；后续加 Playwright Firefox/WebKit（WebGL 依赖较重） |
 | 软件渲染慢 | SwiftShader 下 E2E 约 2–4 分钟，截图每张数秒；并发时可能触发 300s 超时 | CI 已配重试；本地独占运行；不要并发截图与 E2E |
+| 自适应画质未自动化 | 自动降档逻辑（阈值/次数/手动改回/URL 关闭）目前仅用 CDP CPU 节流手工验证，E2E 不做 FPS 断言 | 可加可注入的 FPS/时间源做单测或测试钩子；真实设备上再抽检阈值是否合适 |
+| 加载/底噪敏感 | 冷启动与帧率对同机并发 GPU/CPU 任务、远程桌面很敏感；无法在 CI 中稳定复现真实硬件性能 | 基准记录需注明并发负载；发布前在空闲环境复测；不要用共享/远程环境下的单次帧率下结论 |
 | GPU 验收不在 CI | GitHub 托管 runner 无 GPU；`test:e2e:gpu` / `bench:gpu` 只在本地 RTX 3070 验证过 | CI 继续覆盖 SwiftShader 回退；如需自动门禁需自托管 GPU runner（当前不引入） |
 | 整局 20:00 突然死亡 | 单测用 `debugSetTime` 覆盖规则；E2E 未实际跑满 20 分钟完整局 | 手工会话/`debugAdvance` 抽查；后续可加“快进到 19:55”的 E2E |
 | 线上链路不在 CI | `verify-online.mjs` 为手动/发布后执行，GitHub Action 不轮询线上 | 发布后执行并记录；可加定时 smoke（谨慎频次） |
