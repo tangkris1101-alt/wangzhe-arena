@@ -312,7 +312,7 @@ AIController（controller.ts）
 - **后处理**（`setupPostprocessing`）：`EffectComposer` → `RenderPass` → `UnrealBloomPass`（强度 0.46、半径 0.56、阈值 0.82；低画质不启用）→ 自定义 `ShaderPass`（暗角 + 暖色调）→ `OutputPass`。
 - **事件处理**：`handleEvents(events)` 将 `skillCast`/`projectileSpawn`/`projectileHit`/`aoe`/`dash`/`basicAttack`/`towerShot`/`damage` 等映射到 `VFXManager` 与视图动作、闪白、镜头震动（如水晶爆炸/重击）；具体规则在渲染层内，不污染模拟层。
 - **拾取与调试**：`getScene()`、`getCanvas()`、`getFps()` 等供开发脚本使用。
-- **预热与跨局复用**：`precompile()` 在加载遮罩下做一次完整预热渲染：临时加入 8 个代表性小兵（4 类 × 2 队，含主宰先锋）、12 种投射物 Sprite 与 12 种区域地面材质及后处理；预热对象**保持隐藏存活**（`prewarmRoot`/`prewarmModels`/`prewarmVfx`），避免释放后着色器程序与几何缓存被 Three.js 回收而在首波重新编译；`dispose()` 时统一释放。`setMatch()` 可在同一 `GameRenderer` 上多次调用，`clearMatch()` 只清实体视图与 VFX，不清世界/缓存。
+- **预热与跨局复用**：`precompile()` 在加载遮罩下做一次完整预热渲染：临时加入 8 个代表性小兵（4 类 × 2 队，含主宰先锋）、12 种投射物 Sprite 与 12 种区域地面材质及后处理；同时（硬件路径）临时把全部 40 个实体视图设为可见并关闭其视锥裁剪，渲染后恢复，使红方英雄/塔/水晶、野怪与双 Boss 的着色器、几何与纹理都在加载阶段就绪；预热对象**保持隐藏存活**（`prewarmRoot`/`prewarmModels`/`prewarmVfx`），避免释放后着色器程序与几何缓存被 Three.js 回收而在首波重新编译；`dispose()` 时统一释放。软件回退路径跳过全图实体预热以控制 SwiftShader 负担。`setMatch()` 可在同一 `GameRenderer` 上多次调用，`clearMatch()` 只清实体视图与 VFX，不清世界/缓存。
 
 ### 6.2 模型与素材（程序化）
 
@@ -348,17 +348,17 @@ AIController（controller.ts）
 - AI：每帧 O(1) 计时；完整思考按难度 0.14–0.55s 间隔；团队协调器 ~0.3s；A* 由模拟层缓存（0.45s 重算 + 堵路侧移）。
 - 构建：`manualChunks` 将 `three` 拆为独立 chunk；`chunkSizeWarningLimit: 1800`；`build.target: 'es2022'`；生产无 sourcemap。产物约 1.8 MB（gzip ≈ 483 kB）。
 - **GPU 基准**（`npm run bench:gpu`，RTX 3070 + ANGLE D3D11，Chromium headless，1440×900，16s 采样，固定 `autoQuality=0`）：首次基准为极致 55.52 fps / 18.0ms / 模拟 0.99×；完成 v1.0.1 优化后在空闲环境复测 **59.2–59.6 fps**（p95 16.7–16.8ms、模拟 1.00×）；1080p 极致 56.46 fps、1440×900@2× 56.38 fps、均衡 55.84 fps、流畅 57.47 fps（前次）。整帧多 pass（含阴影/Bloom）约 1,246–1,258 draw calls / 147 万三角（high）、1,247 / 129 万（medium）、661–666 / 51 万（low）；`renderer.info` 的统计口径与单 pass 几何量不同。
-- **启动与首波优化**（RTX 3070 / 1440×900 / 极致，空闲）：点击开始到可操作由约 7.8 秒无反馈冻结改为首局约 8–10 秒带进度加载（实测 9.8 秒）；复用渲染器后重开/大厅再开约 2.0 秒；0:10 首波卡顿由约 783ms（另有 0:20 约 200ms）降到单次约 50–83ms。CPU Profile 显示冷启动 61.6% 时间在 `getProgramInfoLog`（着色器编译）。完整对比与实现见 [testing.md](./testing.md) §6.4。
+- **启动、首波与跨区域优化**（RTX 3070 / 极致，空闲）：点击开始到可操作由约 7.8 秒无反馈冻结改为首局约 10–12 秒带进度加载（含全图实体预热；1440×900 实测 12.2s、4K 画布 11.3s）；复用渲染器后重开/大厅再开约 2.0 秒；0:10 首波卡顿由约 783ms（另有 0:20 约 200ms）降到单次约 50–83ms。v1.0.2 修复首次进入河道/红方基地/野区的 267–612ms 卡死：4K 画布瞬移遍历全图 60.2 fps、首帧后无 >40ms 长帧（修复前 45.9 fps、最长 612ms）。CPU Profile 显示冷启动 61.6% 时间在 `getProgramInfoLog`（着色器编译）。完整对比与实现见 [testing.md](./testing.md) §6.4。
 - **自适应画质**：开局 5 秒后每 0.5s 采样 `realFps`；连续 3 次 < 35 且页面可见、未暂停、自动监控开启时，按 high→medium→low 降一档，toast 告知并持久化设置；手动改画质后本局关闭自动监控；`?autoQuality=0` 关闭（基准脚本固定使用）。注意：只依据本机 FPS，无法识别远程桌面/后台抢占，自动降档可能由外部负载触发；未做 CI 断言（用 CDP CPU 节流手工验证）。
 - **软件渲染基准**（`node scripts/benchmark.mjs`，1440×900、SwiftShader、low）：优化前 1.66 fps / 帧耗时 602ms / 模拟速度 0.44×；优化后 **2.74–2.9 fps / 345–365ms / 0.92–0.94×**。软件渲染仍远低于真实 GPU，但回退路径可用，且模拟追帧接近实时。
-- **GPU 测试链路**：`npm run test:e2e:gpu` 通过 [`playwright.gpu.config.ts`](../../playwright.gpu.config.ts) 以 ANGLE 调用硬件 GPU，用例内断言 `WEBGL_debug_renderer_info` 不是 SwiftShader/llvmpipe；RTX 3070 上 2/2 通过，并覆盖加载遮罩、重开与大厅再次开局；耗时随冷编译/并发负载波动（独占约 1 分钟，1–2 分钟）。`--gpu` 基准若仍检测到软件渲染会以非零码失败。CI 的 GitHub 托管 runner 无 GPU，默认配置继续强制 SwiftShader 验证回退路径。
+- **GPU 测试链路**：`npm run test:e2e:gpu` 通过 [`playwright.gpu.config.ts`](../../playwright.gpu.config.ts) 以 ANGLE 调用硬件 GPU，用例内断言 `WEBGL_debug_renderer_info` 不是 SwiftShader/llvmpipe；RTX 3070 上 2/2 通过（最近 26.9s + 14.5s），并覆盖加载遮罩、重开与大厅再次开局；耗时随冷编译/并发负载波动（约 0.5–2 分钟）。`--gpu` 基准若仍检测到软件渲染会以非零码失败。CI 的 GitHub 托管 runner 无 GPU，默认配置继续强制 SwiftShader 验证回退路径。
 - 当前仍没有 CI FPS 门禁；可用 `getAppState().fps`/`loop`/`quality`/`loading`、DevTools 与基准脚本观测。完整 GPU 数据与命令见 [testing.md §6.2](./testing.md) 与 [scripts/README.md](../../scripts/README.md)。
 
-### 6.5 加载、预热与跨局复用（v1.0.1）
+### 6.5 加载、预热与跨局复用（v1.0.1 / v1.0.2）
 
 - **异步开局**：`HonorArenaApp.startMatch()` 先创建/显示加载遮罩，调用 `nextPaint()`（rAF + `setTimeout(0)`，带 120ms 兜底）让遮罩先绘出，再依次创建 `MatchSimulation`/AI、构建或复用 `GameRenderer`、`setMatch()`、`precompile()`，最后切屏并启动主循环。加载阶段文案：整理战场 → 构建/恢复峡谷 → 部署英雄/防御塔/野怪 → 编译着色器并预热画面 → 进入战场。
 - **生命周期**：`teardownMatch(true)` 清理旧对局（AI、模拟、实体视图、输入、计时器）但保留 `GameRenderer`；`returnToMenu()` 复用同一路径并把画布隐藏。`applySettings()` 检测到画质变更时：游戏中立即 `setQuality()` 并提示场景细节下一局生效；不在游戏中则销毁缓存渲染器，下一局按新画质重建（避免地形/装饰密度不一致）。`cleanup()` 与 `beforeunload` 释放全部资源与遮罩。
-- **预热内容**：`GameRenderer.precompile()` 在遮罩下渲染 8 个小兵样本、24 种投射物/区域材质样本、全部预分配 VFX 与后处理；预热门组之后隐藏保留。`VFXManager.createPrewarmGroup()` 覆盖 `ProjectileShape`/`AreaShape` 全枚举。
+- **预热内容**：`GameRenderer.precompile()` 在遮罩下渲染 8 个小兵样本、24 种投射物/区域材质样本、全部预分配 VFX 与后处理，并在硬件路径临时渲染全部 40 个实体视图（关闭视锥裁剪后恢复）；预热门组之后隐藏保留。`VFXManager.createPrewarmGroup()` 覆盖 `ProjectileShape`/`AreaShape` 全枚举。该步骤把首局加载从约 8–10 秒增加到约 10–12 秒，但消除了首访红方基地/野区/河道的 267–612ms 卡死。
 - **首波与横幅**：24 个首波小兵每帧最多创建 4 个视图；血条共享几何；`hud.css` 的 `bannerCore`/`bannerTitle` 关键帧只改 `opacity/transform`，不再补间 `filter: blur`/`letter-spacing`。该 CSS 修复在低画质下单独验证过：注入 `animation:none/filter:none` 时 0:10 无长帧。
 - **与模拟层边界**：预热只做渲染（不推进模拟、不改变状态）；加载期间不启动主循环；`MatchSimulation` 的确定性不受影响。
 
@@ -474,8 +474,8 @@ AIController（controller.ts）
 | 模拟层单文件较大 | `match.ts` ~4,800 行、`skills.ts` ~1,300 行 | 规则集中、便于保证一致性；后续可按职责拆分（伤害/经济/建筑/野区） |
 | 固定步长 1/30 | 模拟精度与性能折中；渲染位置用指数平滑跟随模拟位置（未用 `prevPos` 做严格插值，属可改进项） | 手感流畅；极低帧率下最多追 12 步（累加器上限 0.75s），超出后丢弃时间债；若需更细腻的 60fps 运动可改为 `prevPos→pos` 按累加器 alpha 插值 |
 | 构建体积 | 约 1.8 MB（three 620 kB + 应用 1.01 MB JS + 189 kB CSS） | 静态托管可接受；后续可按需加载模型/压缩资源 |
-| 首局编译 | 首次进入需编译并预热约 108 个着色器程序，约 8–10 秒；重开复用缓存约 2 秒 | 已用加载遮罩与进度替代无反馈冻结；若需进一步缩短可合并材质/程序变体或做构建期着色器缓存 |
-| 软件渲染慢 | 默认 E2E 与截图依赖 SwiftShader | CI E2E 约 2–4 分钟、截图每张数秒；RTX 3070 GPU E2E 约 0.5–2 分钟（受冷编译/并发负载影响）；可用 `npm run test:e2e:gpu` 在本地硬件验收 |
+| 首局编译 | 首次进入需编译并预热全图约 122 个着色器程序与 40 个实体视图，约 10–12 秒；重开复用缓存约 2 秒 | 已用加载遮罩与进度替代无反馈冻结，并消除首访新区域卡死；若需进一步缩短可合并材质/程序变体或做构建期着色器缓存 |
+| 软件渲染慢 | 默认 E2E 与截图依赖 SwiftShader | CI E2E 约 2–4 分钟、截图每张数秒；RTX 3070 GPU E2E 约 0.5–2 分钟（最近 41.4 秒；受冷编译/并发负载影响）；可用 `npm run test:e2e:gpu` 在本地硬件验收 |
 | GPU 不随 CI | GitHub 托管 runner 无 GPU；RTX 3070 的 GPU E2E/基准为本地实测 | CI 持续验证软件回退；真实硬件性能记录在 [testing.md](./testing.md) §6.2/§6.4；如需自动门禁需自托管 GPU runner |
 | 帧率对负载敏感 | 同机其它 GPU/CPU 任务或远程桌面串流可显著拉低 FPS；自适应降档只看应用 FPS | 基准需在空闲环境复测并注明负载；卡顿排查先看后台负载/远程环境；可用 `?autoQuality=0` 固定档位 |
 | Lint 告警 | 0 error / 39 warning（未使用变量等；随清理递减） | 不阻断 CI；可逐步清理 |

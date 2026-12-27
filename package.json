@@ -1,6 +1,6 @@
 {
   "name": "wangzhe-arena",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "private": true,
   "type": "module",
   "description": "王者峡谷·重燃 — 5v5 网页 MOBA 复刻（原创代码与美术，非官方项目）",

@@ -1,7 +1,7 @@
 # 文档中心 · Documentation
 
 > **项目**：王者峡谷 · 重燃（Honor Arena: Reforged）  
-> **版本**：v1.0.1（2026-12-27）  
+> **版本**：v1.0.2（2026-12-27）  
 > **仓库**：[github.com/tangkris1101-alt/wangzhe-arena](https://github.com/tangkris1101-alt/wangzhe-arena)  
 > **在线试玩**：[tangkris1101-alt.github.io/wangzhe-arena](https://tangkris1101-alt.github.io/wangzhe-arena/)
 
@@ -85,12 +85,13 @@
 | `npm run typecheck` | 通过（strict） |
 | `npm run test` | 93 / 93 通过（sim 67、AI 12、data 10、lineup 4） |
 | `npm run build` | 通过（Vite 8 / TS 6 / Three 0.188） |
-| `npx playwright test` | 2 / 2 通过（约 2–4 分钟；最近本地 3.3 分钟，含加载/重开/大厅再开局） |
-| `npm run test:e2e:gpu` | 2 / 2 通过（RTX 3070 · ANGLE D3D11；含加载遮罩、重开与大厅再开局，断言硬件 WebGL；耗时随冷编译/负载波动） |
+| `npx playwright test` | 2 / 2 通过（约 2–4 分钟；最近本地 2.6 分钟，含加载/重开/大厅再开局） |
+| `npm run test:e2e:gpu` | 2 / 2 通过（RTX 3070 · ANGLE D3D11；最近 26.9s + 14.5s；含加载遮罩、重开与大厅再开局，断言硬件 WebGL） |
 | GitHub Actions CI | 全绿（[CI 工作流](https://github.com/tangkris1101-alt/wangzhe-arena/actions/workflows/ci.yml)） |
 | GitHub Pages | 已上线并通过 `scripts/verify-online.mjs` 验证 |
 | GPU 高画质基准 | RTX 3070：1440×900 极致空闲复测 59.2–59.6 fps（p95 16.7–16.8ms）；1080p 极致 56.5 fps（前次）；模拟速度 1.00× |
-| 启动/重开性能 | 首局冷编译（含加载遮罩）约 8–10 秒；复用渲染器后重开/大厅再开约 2 秒；首波卡顿 783ms → 约 50–83ms |
+| 启动/重开性能 | 首局冷编译 + 全图实体预热（含加载遮罩）约 10–12 秒；复用渲染器后重开/大厅再开约 2 秒；首波卡顿 783ms → 约 50–83ms |
+| 跨区域移动 | 4K 画布瞬移遍历全图 60.2 fps，修复前 45.9 fps / 最长 612ms；修复后首帧外无 >40ms 长帧 |
 | 低画质性能基准 | SwiftShader 1.66 → 2.74–2.9 fps（帧耗时 602 → 345–365ms，模拟速度 0.44×→0.92–0.94×） |
 
 > **两种渲染路径**：CI 默认的 `npx playwright test` 固定 SwiftShader（GitHub 托管 runner 无 GPU），验证软件回退；`npm run test:e2e:gpu` 与 `npm run bench:gpu` 通过 `playwright.gpu.config.ts` / ANGLE 调用本机 GPU，并在脚本/测试中断言渲染器不是软件回退。完整环境、原始数据与口径见 [testing.md §6](./design/testing.md)。基准脚本：[scripts/benchmark.mjs](../scripts/benchmark.mjs)。  

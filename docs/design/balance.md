@@ -1,7 +1,7 @@
 # 数值平衡 · Balance
 
 > **项目**：王者峡谷 · 重燃（Honor Arena: Reforged）  
-> **快照**：v1.0.1 · 2026-12-27（数值相对 v1.0.0 未变）  
+> **快照**：v1.0.2 · 2026-12-27（数值相对 v1.0.0 未变）  
 > **权威基线**：`src/game/data/heroes.ts`、`items.ts`、`arcana.ts`、`constants.ts`、`src/game/sim/match.ts`。本文是设计说明与调参记录，若与代码不一致以代码为准。  
 > 相关：[玩法设计](./game-design.md) · [架构](./architecture.md) · [测试](./testing.md) · [英雄资料](../research/heroes.md)
 

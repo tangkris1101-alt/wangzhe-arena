@@ -558,6 +558,31 @@ export class GameRenderer {
     }
     const vfxPrewarm = this.vfx.createPrewarmGroup();
     warmup.add(vfxPrewarm);
+    // The spawn-area view only covers the blue half of the map. Force-render
+    // every existing entity view (red heroes, all 18 towers, crystals, jungle
+    // monsters and both bosses) for one hidden warm-up frame, so the first
+    // time the player walks into a new region the red-team/neutral models do
+    // not compile shaders and upload geometry/textures mid-move. Skipped on
+    // the software fallback where extra vertex work is not worthwhile.
+    const restoreViews: (() => void)[] = [];
+    if (!this.softwareMode) {
+      for (const view of this.views.values()) {
+        const group = view.group;
+        const prevVisible = group.visible;
+        group.visible = true;
+        const culled: { obj: THREE.Object3D; value: boolean }[] = [];
+        group.traverse((obj) => {
+          if ((obj as THREE.Mesh).isMesh) {
+            culled.push({ obj, value: obj.frustumCulled });
+            obj.frustumCulled = false;
+          }
+        });
+        restoreViews.push(() => {
+          group.visible = prevVisible;
+          for (const item of culled) item.obj.frustumCulled = item.value;
+        });
+      }
+    }
     this.scene.add(warmup);
     try {
       if (this.bloomEnabled && this.composer) this.composer.render();
@@ -572,6 +597,8 @@ export class GameRenderer {
       for (const model of temporary) model.dispose();
       this.vfx.disposePrewarmGroup(vfxPrewarm);
       throw err;
+    } finally {
+      for (const restore of restoreViews) restore();
     }
   }
 

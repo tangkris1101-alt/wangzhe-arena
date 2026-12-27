@@ -33,7 +33,7 @@ BENCH_DPR=2 node scripts/benchmark.mjs --gpu   # 高 DPI；PowerShell：$env:BEN
 npm run test:e2e:gpu   # playwright.gpu.config.ts：ANGLE + 本机 GPU，同一套 2 条用例
 ```
 
-- 用例内读取 `WEBGL_debug_renderer_info` 并断言不是 SwiftShader；RTX 3070 实测 2/2 通过，覆盖首次加载遮罩、休息室重开、暂停返回大厅与大厅再次开局（验证渲染器复用）；最近独占测得约 1 分钟（40.9s + 17.7s），冷编译或并发负载下约 1–2 分钟。
+- 用例内读取 `WEBGL_debug_renderer_info` 并断言不是 SwiftShader；RTX 3070 实测 2/2 通过，覆盖首次加载遮罩、休息室重开、暂停返回大厅与大厅再次开局（验证渲染器复用）；最近空闲测得 26.9s + 14.5s（约 41 秒），冷编译/全图预热或并发负载下约 1–2 分钟。
 - `PW_ANGLE` 可覆盖后端（Windows 默认 `d3d11`，macOS 默认 `metal`，其它默认 `gl`）。
 - CI 的 GitHub 托管 runner 无 GPU，默认 `npx playwright test` 继续固定 SwiftShader，专门验证软件回退路径。
 
