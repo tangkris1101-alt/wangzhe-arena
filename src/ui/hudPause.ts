@@ -133,7 +133,7 @@ export class PauseMenu {
               </button>
               <button type="button" class="pause-btn" data-pause-action="settings">
                 <span class="pause-btn__ico">${ICONS.gear}</span>
-                <span class="pause-btn__txt"><b>设置</b><em>SETTINGS · 音量 / 画质 / 自动升级：${settings.autoLevel ? '开' : '关'}</em></span>
+                <span class="pause-btn__txt"><b>设置</b><em>SETTINGS · 音量 / 画质 / 自动升级：${settings.autoLevel ? '开' : '关'} · 自动普攻：${settings.autoAttack ? '开' : '关'}</em></span>
                 ${ICONS.chevronRight}
               </button>
               <button type="button" class="pause-btn pause-btn--danger" data-pause-action="surrender">

@@ -14,6 +14,8 @@ const sim = new MatchSimulation({
   difficulty: 'normal',
   seed: 42,
   autoLevel: true, // 默认 config.autoLevel ?? true
+  autoAttack: true, // 玩家空闲自动普攻；默认 true；Bot 恒为 true
+  autoBuy: false, // 玩家自动购买推荐装；默认 false；Bot 恒走自身 shop()
   // allies / enemies 可传 buildLineup 的 LineupSlot[5]；缺省自动 buildLineup
 });
 
@@ -57,12 +59,16 @@ const snap = sim.getSnapshot(); // 只读快照（深拷贝）
 - `commandAttack(id, targetId)`：自动追到射程并循环普攻；目标死亡/无效/塔受保护时清空；会取消回城。
 - `setMoveDirection(id, dir)`：直接转向移动（清空寻路）；`stop(id)` 清空移动/攻击指令并取消回城。
 - `basicAttack(id, targetId?)`：立即尝试一次普攻（可带目标并设为追击目标）；返回是否成功出手。
+  无目标时优先 `commandAttackTargetId`，否则 `findAutoTarget`（英雄 → 小兵 → 野怪 → 塔 → 水晶，仅射程内）。
 - `castSkill(id, slot, aim, targetId?)`：`aim` 恒为世界坐标点；direction 型由 `hero.pos → aim` 推导方向；
   point 型超距自动截断；self 型忽略 aim；`targetId` 可空，给有效敌人时会吸附到目标位置。
   失败返回 `false` 并 emit `skillFail`（`cooldown/mana/dead/stun/silence/stacks/range/invalid/channel`）。
 - `levelUpSkill`：需 `skillPoints>0` 且未满级；`setAutoLevel(true)` 立即花掉现有技能点。
 - `buyItem`：任意位置、存活或阵亡均可，自动放第一个空位；金币不足/6 格满/无效 id 返回 false。
   `sellItem(heroId, slot)`：`slot` 为 0–5 的背包下标，返还 60%。
+- `setAutoAttack(id, on)`：开关空闲自动普攻（默认开；手动普攻/右键追击不受影响）。
+  空闲分支仅在 `hero.autoAttack && !hero.inFountain`、且没有移动/攻击/施法/引导/回城指令时触发；**不会自动追击**射程外目标。
+- `setAutoBuy(id, on)`：开关自动购买推荐装（默认关）。每个 tick 在 `updateUnitTimers` 之后调用 `updateAutoBuy()`：对开启者用 `recommendedBuildState(hero.heroId, hero.items, hero.gold)` 取下一件，金币足够且有空位则 `buyItem`，每 tick 至多一件；金币不足、6 格满或已集齐时跳过；不会自动出售或替换。
 - `startRecall`：存活、未硬控/沉默/引导/冲刺即可；受击、硬控、沉默、定身、移动/攻击/施法、`stop` 均会取消；
   完成传送到本方出生点 `getSpawnPoint(team, slot)`。
 - `ping(heroId, pos, kind)`：额外公开方法，emit `ping` 事件（`attack|retreat|help|onMyWay`）。

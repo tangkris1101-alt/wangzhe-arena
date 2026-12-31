@@ -220,6 +220,8 @@ function makeHero(o: HeroOpts): HeroSnapshot {
     critChance: base.critChance + (o.items.includes('infinityEdge') ? 0.2 : 0),
     cooldownReduction: 0.2,
     autoLevel: true,
+    autoAttack: true,
+    autoBuy: false,
     channel: null,
     dash: null,
   };

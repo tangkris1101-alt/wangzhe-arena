@@ -247,6 +247,8 @@ export class HeroSelectScreen {
       difficulty: settings.difficulty,
       seed: this.seed,
       autoLevel: settings.autoLevel,
+      autoAttack: settings.autoAttack,
+      autoBuy: settings.autoBuy,
       allies: this.lineup.allies.map((p) => ({ ...p })),
       enemies: this.lineup.enemies.map((p) => ({ ...p })),
     };
@@ -448,9 +450,9 @@ export class HeroSelectScreen {
   private renderBuild(): void {
     const hero = this.hero();
     const items = hero.recommendedItems
-      .map((id) => {
+      .map((id, i) => {
         const it = ITEMS[id];
-        return `<span class="build-chip" data-tip="item:${id}" style="--ec:${it.color}">${itemEmblem(id)}<b>${it.name}</b></span>`;
+        return `<span class="build-chip" data-tip="item:${id}" style="--ec:${it.color}"><i class="build-chip__no">${i + 1}</i>${itemEmblem(id)}<b>${it.name}</b></span>`;
       })
       .join('');
     const arc = ARCANA[hero.recommendedArcana];

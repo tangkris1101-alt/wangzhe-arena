@@ -2,8 +2,9 @@ import { expect, test, type Page } from '@playwright/test';
 
 /**
  * End-to-end coverage of the real production build in headless Chromium:
- * menu → codex/guide/settings → hero select → match → shop / pause / scoreboard
- * → movement / recall / skills / basic attack → surrender → postgame → menu,
+ * menu → codex/guide/settings → hero select → match → shop (recommended build,
+ * quick-buy, auto-buy) / pause / scoreboard → movement / recall / skills /
+ * basic attack → auto-attack toggle → surrender → postgame → menu,
  * plus a debug-win victory, restart and return-to-menu flow.
  *
  * The app auto-detects SwiftShader and falls back to the low quality preset,
@@ -98,6 +99,7 @@ test('完整流程：菜单/图鉴/设置/选人/商店/暂停/计分板/战斗/
   await expect(page.locator('.codex-rail__ava .gico')).toHaveCount(0);
   await expect(page.locator('.skill-row__icon .gico')).toHaveCount(5);
   await expect(page.locator('.codex-item .gico')).toHaveCount(6);
+  expect(await page.locator('.codex-item__no').allTextContents()).toEqual(['1', '2', '3', '4', '5', '6']);
   await expect(page.locator('.modal-head__seal .seal--ico svg')).toHaveCount(1);
   await page.locator('[data-modal-close]').first().click();
   await expect(page.locator('.modal-layer')).toBeHidden();
@@ -106,6 +108,10 @@ test('完整流程：菜单/图鉴/设置/选人/商店/暂停/计分板/战斗/
   await expect(page.locator('.modal-layer')).toBeVisible();
   const guideText = await page.locator('.modal-layer').innerText();
   expect(guideText).toMatch(/Q\s*\/\s*E\s*\/\s*R\s*\/\s*F|Q\/E\/R\/F/);
+  expect(guideText).toContain('自动普攻');
+  expect(guideText).toContain('推荐出装');
+  expect(guideText).toContain('一键购买');
+  await expect(page.locator('.guide-key')).toHaveCount(11);
   await expect(page.locator('.guide-card__glyph .gico')).toHaveCount(6);
   await expect(page.locator('.guide-goal__seal .seal--ico svg')).toHaveCount(1);
   await page.keyboard.press('Escape');
@@ -115,6 +121,21 @@ test('完整流程：菜单/图鉴/设置/选人/商店/暂停/计分板/战斗/
   await expect(page.locator('.modal-layer')).toBeVisible();
   await expect(page.locator('.set-section__glyph .gico')).toHaveCount(3);
   await expect(page.locator('.set-credits')).toContainText('Game Icons');
+  // New v1.2 automation toggles: auto-attack on by default, auto-buy off by default.
+  await expect(page.locator('[data-set-toggle="autoAttack"]')).toHaveAttribute('aria-checked', 'true');
+  await expect(page.locator('[data-set-toggle="autoBuy"]')).toHaveAttribute('aria-checked', 'false');
+  expect((await page.evaluate(() => window.__HONOR_ARENA__!.getUI()!.getSettings())).autoAttack).toBe(true);
+  expect((await page.evaluate(() => window.__HONOR_ARENA__!.getUI()!.getSettings())).autoBuy).toBe(false);
+  await page.locator('[data-set-toggle="autoBuy"]').click();
+  expect((await page.evaluate(() => window.__HONOR_ARENA__!.getUI()!.getSettings())).autoBuy).toBe(true);
+  await expect(page.locator('[data-set-toggle="autoBuy"]')).toHaveAttribute('aria-checked', 'true');
+  await page.locator('[data-set-toggle="autoBuy"]').click();
+  expect((await page.evaluate(() => window.__HONOR_ARENA__!.getUI()!.getSettings())).autoBuy).toBe(false);
+  await page.locator('[data-set-toggle="autoAttack"]').click();
+  expect((await page.evaluate(() => window.__HONOR_ARENA__!.getUI()!.getSettings())).autoAttack).toBe(false);
+  await expect(page.locator('[data-set-toggle="autoAttack"]')).toHaveAttribute('aria-checked', 'false');
+  await page.locator('[data-set-toggle="autoAttack"]').click();
+  expect((await page.evaluate(() => window.__HONOR_ARENA__!.getUI()!.getSettings())).autoAttack).toBe(true);
   await page.locator('[data-set-toggle="showDamageNumbers"]').click();
   expect((await page.evaluate(() => window.__HONOR_ARENA__!.getUI()!.getSettings())).showDamageNumbers).toBe(false);
   await page.locator('[data-set-toggle="showDamageNumbers"]').click();
@@ -131,6 +152,7 @@ test('完整流程：菜单/图鉴/设置/选人/商店/暂停/计分板/战斗/
   await expect(page.locator('.hs-skill__emblem .gico')).toHaveCount(5);
   await expect(page.locator('.lane-chip__glyph .gico')).toHaveCount(5);
   await expect(page.locator('.arcana-chip__emblem .gico')).toHaveCount(5);
+  expect(await page.locator('.build-chip__no').allTextContents()).toEqual(['1', '2', '3', '4', '5', '6']);
   await expect(page.locator('.hs-start__seal .seal--ico svg')).toHaveCount(1);
   expect(
     await page.locator('.hero-card .ava__img').evaluateAll((nodes) => nodes.every((node) => (node as HTMLImageElement).dataset.portrait)),
@@ -158,6 +180,18 @@ test('完整流程：菜单/图鉴/设置/选人/商店/暂停/计分板/战斗/
   expect(crystalCount).toBe(2);
   const playerId = initial.playerEntityId;
   expect(initial.heroes.find((h) => h.id === playerId)?.heroId).toBe('daji');
+  // v1.2 automation defaults and the HUD assist bar.
+  const initialPlayer = initial.heroes.find((h) => h.id === playerId)!;
+  expect(initialPlayer.autoAttack).toBe(true);
+  expect(initialPlayer.autoBuy).toBe(false);
+  expect(initial.heroes.filter((h) => !h.isPlayer).every((h) => h.autoAttack && !h.autoBuy)).toBe(true);
+  await expect(page.locator('.hud-assist')).toBeVisible();
+  await expect(page.locator('[data-hud="toggle-auto-attack"]')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('[data-hud-assist-auto]')).toHaveText('开');
+  await expect(page.locator('[data-hud-assist-progress]')).toHaveText('0/6');
+  await expect(page.locator('[data-hud="quick-buy"]')).toHaveClass(/is-ok/);
+  await expect(page.locator('[data-hud-assist-name]')).not.toHaveText('—');
+  await expect(page.locator('[data-hud-assist-cost]')).not.toHaveText('—');
   await expect(page.locator('.hud-team__crest .gico')).toHaveCount(2);
   await expect(page.locator('.hud-infopill__glyph .gico')).toHaveCount(2);
   await expect(page.locator('.hc-ability__emblem .gico')).toHaveCount(5);
@@ -169,6 +203,20 @@ test('完整流程：菜单/图鉴/设置/选人/商店/暂停/计分板/战斗/
   await expect(page.locator('.shop-tab__glyph .gico')).toHaveCount(5);
   await expect(page.locator('.shop-card__icon .gico')).toHaveCount(24);
   await expect(page.locator('.shop-head__title .seal--ico svg')).toHaveCount(1);
+  // Recommended-build column: 6 ordered steps, first one is next and highlighted.
+  await expect(page.locator('.reco-step')).toHaveCount(6);
+  await expect(page.locator('.reco-step__order')).toHaveText(['1', '2', '3', '4', '5', '6']);
+  expect(await page.locator('.shop-reco__head h3').innerText()).toBe('推荐出装');
+  await expect(page.locator('[data-shop-reco-count]')).toHaveText('0 / 6');
+  await expect(page.locator('.reco-step.is-next')).toHaveCount(1);
+  await expect(page.locator('.reco-step.is-next')).toContainText('疾步之靴');
+  await expect(page.locator('[data-shop-buy-next]')).toHaveClass(/is-ok/);
+  await expect(page.locator('[data-shop-buy-next-label]')).toContainText('疾步之靴');
+  await expect(page.locator('[data-shop-buy-next-note]')).toContainText('点击购买');
+  await expect(page.locator('.shop-card.is-next')).toHaveCount(1);
+  await expect(page.locator('.shop-card.is-next')).toHaveAttribute('data-shop-buy', 'boots');
+  await expect(page.locator('.shop-card__tag--next')).toHaveText('下一件');
+  await expect(page.locator('[data-shop-reco]')).toContainText('下一件：疾步之靴');
   expect((await page.evaluate(() => window.__HONOR_ARENA__!.getAppState())).paused).toBe(true);
   const goldBefore = await page.evaluate((id) => window.__HONOR_ARENA__!.getSim()!.getEntity(id)!.hp, playerId);
   void goldBefore;
@@ -184,7 +232,76 @@ test('完整流程：菜单/图鉴/设置/选人/商店/暂停/计分板/战斗/
   });
   expect(playerAfterBuy.items[0]).toBe('boots');
   expect(playerAfterBuy.gold).toBeLessThan(playerGoldBefore);
+  // Build progress updates after the purchase: step 1 owned, step 2 is next.
+  await expect(page.locator('[data-shop-reco-count]')).toHaveText('1 / 6');
+  await expect(page.locator('.reco-step').first()).toHaveClass(/is-owned/);
+  await expect(page.locator('.reco-step.is-next')).toContainText('回响之杖');
+  await expect(page.locator('[data-shop-buy-next]')).toHaveClass(/is-poor/);
+  await expect(page.locator('[data-shop-buy-next-label]')).toContainText('回响之杖');
+  await expect(page.locator('[data-shop-buy-next-note]')).toContainText('还差');
+  // Clicking while poor explains the shortfall instead of buying.
+  await page.locator('[data-shop-buy-next]').click();
+  await expect(page.locator('.ui-toast').last()).toContainText('金币不足');
+  expect((await page.evaluate(() => window.__HONOR_ARENA__!.getSim()!.getPlayer().items.filter(Boolean)))).toEqual(['boots']);
+  // Fund the second item and use the one-click "buy next" button.
+  await page.evaluate((id) => {
+    const api = window.__HONOR_ARENA__!;
+    api.getSim()!.debugAddGold(id, 1800);
+    api.debugAdvance(0.05);
+  }, playerId);
+  await expect(page.locator('[data-shop-buy-next]')).toHaveClass(/is-ok/);
+  await page.locator('[data-shop-buy-next]').click();
+  await page.waitForFunction(() => window.__HONOR_ARENA__!.getSim()!.getPlayer().items.includes('echoStaff'));
+  await expect(page.locator('[data-shop-reco-count]')).toHaveText('2 / 6');
+  await expect(page.locator('[data-shop-buy-next-label]')).toContainText('博学者之怒');
+  await expect(page.locator('[data-shop-buy="rabadon"]')).toHaveClass(/is-next/);
   await page.screenshot({ path: 'test-results/shop.png' });
+
+  // --- auto-buy: opt-in via the shop switch, then purchases after closing ---
+  await expect(page.locator('[data-shop-toggle="auto-buy"]')).toHaveAttribute('aria-checked', 'false');
+  await page.locator('[data-shop-toggle="auto-buy"]').click();
+  await expect(page.locator('[data-shop-toggle="auto-buy"]')).toHaveAttribute('aria-checked', 'true');
+  const autoFlagsOn = await page.evaluate(() => {
+    const api = window.__HONOR_ARENA__!;
+    const p = api.getSim()!.getPlayer();
+    return { settings: api.getUI()!.getSettings().autoBuy, hero: p.autoBuy, snapshot: api.getSnapshot()!.heroes.find((h) => h.id === p.id)!.autoBuy };
+  });
+  expect(autoFlagsOn).toEqual({ settings: true, hero: true, snapshot: true });
+  await page.keyboard.press('p');
+  await expect(page.locator('.shop-layer')).toBeHidden();
+  await page.waitForFunction(() => window.__HONOR_ARENA__!.getAppState().paused === false);
+  await page.evaluate((id) => window.__HONOR_ARENA__!.getSim()!.debugAddGold(id, 5000), playerId);
+  // 5000 gold buys the 3rd (2,300) and 4th (2,000) recommended items in order.
+  await page.waitForFunction(
+    () => {
+      const p = window.__HONOR_ARENA__!.getSim()!.getPlayer();
+      return p.items.includes('rabadon') && p.items.includes('voidStaff') && p.gold < 1500;
+    },
+    null,
+    { timeout: 15_000 },
+  );
+  const afterAutoBuy = await page.evaluate(() => {
+    const api = window.__HONOR_ARENA__!;
+    const p = api.getSim()!.getPlayer();
+    return { items: p.items.filter(Boolean), gold: p.gold, autoBuy: p.autoBuy };
+  });
+  expect(afterAutoBuy.items).toEqual(['boots', 'echoStaff', 'rabadon', 'voidStaff']);
+  expect(afterAutoBuy.autoBuy).toBe(true);
+  await expect(page.locator('[data-hud-assist-progress]')).toHaveText('4/6');
+  await expect(page.locator('[data-hud-assist-name]')).toHaveText('圣杯');
+  await expect(page.locator('[data-hud="quick-buy"]')).toHaveClass(/is-auto/);
+  // Turn auto-buy off again from the shop.
+  await page.keyboard.press('p');
+  await expect(page.locator('.shop-layer')).toBeVisible();
+  await expect(page.locator('[data-shop-reco-count]')).toHaveText('4 / 6');
+  await expect(page.locator('.reco-step.is-owned')).toHaveCount(4);
+  await page.locator('[data-shop-toggle="auto-buy"]').click();
+  await expect(page.locator('[data-shop-toggle="auto-buy"]')).toHaveAttribute('aria-checked', 'false');
+  const autoFlagsOff = await page.evaluate(() => {
+    const api = window.__HONOR_ARENA__!;
+    return { settings: api.getUI()!.getSettings().autoBuy, hero: api.getSim()!.getPlayer().autoBuy };
+  });
+  expect(autoFlagsOff).toEqual({ settings: false, hero: false });
   await page.keyboard.press('p');
   await expect(page.locator('.shop-layer')).toBeHidden();
   await page.waitForFunction(() => window.__HONOR_ARENA__!.getAppState().paused === false);
@@ -278,6 +395,80 @@ test('完整流程：菜单/图鉴/设置/选人/商店/暂停/计分板/战斗/
   );
   await page.screenshot({ path: 'test-results/gameplay.png' });
 
+  // --- auto-attack toggle: HUD switch drives the sim; idle attacks hit only in range ---
+  const duel = await page.evaluate(() => {
+    const api = window.__HONOR_ARENA__!;
+    const sim = api.getSim()!;
+    const p = sim.getPlayer();
+    const enemy = sim.state.heroes.find((h) => h.team === 'red' && h.alive)!;
+    sim.stop(p.id);
+    sim.stop(enemy.id);
+    sim.debugResetCooldowns(p.id);
+    p.pos.x = 0;
+    p.pos.z = -28;
+    p.prevPos.x = 0;
+    p.prevPos.z = -28;
+    enemy.pos.x = 3;
+    enemy.pos.z = -28;
+    enemy.prevPos.x = 3;
+    enemy.prevPos.z = -28;
+    sim.applyStatus(enemy, { kind: 'stun', duration: 30, sourceId: null });
+    enemy.hp = enemy.maxHp;
+    return { enemyId: enemy.id, fullHp: enemy.maxHp };
+  });
+  // Auto-attack is on by default: the idle hero shoots the stunned enemy in range.
+  await page.waitForFunction(
+    ({ enemyId, fullHp }) => {
+      const e = window.__HONOR_ARENA__!.getSim()!.getEntity(enemyId);
+      return !!e && e.hp < fullHp;
+    },
+    duel,
+    { timeout: 15_000 },
+  );
+  // Toggle it off from the HUD; once in-flight projectiles land, HP stops dropping.
+  await page.locator('[data-hud="toggle-auto-attack"]').click();
+  await expect(page.locator('[data-hud="toggle-auto-attack"]')).toHaveAttribute('aria-pressed', 'false');
+  await expect(page.locator('[data-hud-assist-auto]')).toHaveText('关');
+  const flagsOff = await page.evaluate(() => {
+    const api = window.__HONOR_ARENA__!;
+    const p = api.getSim()!.getPlayer();
+    return {
+      settings: api.getUI()!.getSettings().autoAttack,
+      hero: p.autoAttack,
+      snapshot: api.getSnapshot()!.heroes.find((h) => h.id === p.id)!.autoAttack,
+      pressed: document.querySelector('[data-hud="toggle-auto-attack"]')?.getAttribute('aria-pressed'),
+    };
+  });
+  expect(flagsOff).toEqual({ settings: false, hero: false, snapshot: false, pressed: 'false' });
+  await page.waitForTimeout(1200);
+  await page.evaluate(({ enemyId }) => {
+    const api = window.__HONOR_ARENA__!;
+    const e = api.getSim()!.getEntity(enemyId)!;
+    e.hp = e.maxHp;
+    api.debugAdvance(0.05);
+  }, duel);
+  const hpOffStart = await page.evaluate((id) => window.__HONOR_ARENA__!.getSim()!.getEntity(id)!.hp, duel.enemyId);
+  await page.waitForTimeout(1600);
+  const hpOffEnd = await page.evaluate((id) => window.__HONOR_ARENA__!.getSim()!.getEntity(id)!.hp, duel.enemyId);
+  expect(hpOffEnd).toBe(hpOffStart);
+  // Turn it back on: idle auto-attacks resume.
+  await page.locator('[data-hud="toggle-auto-attack"]').click();
+  await expect(page.locator('[data-hud="toggle-auto-attack"]')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('[data-hud-assist-auto]')).toHaveText('开');
+  await page.waitForFunction(
+    ({ enemyId }) => {
+      const e = window.__HONOR_ARENA__!.getSim()!.getEntity(enemyId);
+      return !!e && e.hp < e.maxHp;
+    },
+    duel,
+    { timeout: 15_000 },
+  );
+  const flagsOn = await page.evaluate(() => {
+    const api = window.__HONOR_ARENA__!;
+    return { settings: api.getUI()!.getSettings().autoAttack, hero: api.getSim()!.getPlayer().autoAttack };
+  });
+  expect(flagsOn).toEqual({ settings: true, hero: true });
+
   // --- surrender → defeat postgame → menu ---------------------------------
   await page.keyboard.press('Escape');
   await expect(page.locator('.pause-layer')).toBeVisible();
@@ -344,6 +535,14 @@ test('胜利结算、再来一局与暂停返回大厅', async ({ page }) => {
   expect(secondMatch.state.loading).toBe(false);
   expect(secondMatch.heroes).toBe(10);
   expect(secondMatch.stageActive).toBe(true);
+  // A rematch starts clean: the build is empty and auto-buy is off again.
+  const rematch = await page.evaluate(() => {
+    const p = window.__HONOR_ARENA__!.getSim()!.getPlayer();
+    return { items: p.items.filter(Boolean), autoAttack: p.autoAttack, autoBuy: p.autoBuy };
+  });
+  expect(rematch).toEqual({ items: [], autoAttack: true, autoBuy: false });
+  await expect(page.locator('[data-hud-assist-progress]')).toHaveText('0/6');
+  await expect(page.locator('[data-hud="toggle-auto-attack"]')).toHaveAttribute('aria-pressed', 'true');
 
   expect(pageErrors, pageErrors.join('\n')).toEqual([]);
 });

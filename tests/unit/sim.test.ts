@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { MatchSimulation } from '../../src/game/sim';
 import { NavGrid } from '../../src/game/sim/nav';
 import { HEROES, HERO_IDS } from '../../src/game/data/heroes';
+import { ITEMS } from '../../src/game/data/items';
 import { MATCH } from '../../src/game/data/constants';
 import { getLaneWaypoints, getSpawnPoint } from '../../src/game/data/map';
 import type { Hero, Minion, Monster, SimEvent, Team, Vec2 } from '../../src/game/sim/types';
@@ -2191,5 +2192,177 @@ describe('soft unit separation', () => {
     // nobody ends up inside a blocker
     expect(sim.nav.blocked(hero.pos, hero.radius * 0.8)).toBe(false);
     expect(sim.nav.blocked(ally.pos, ally.radius * 0.8)).toBe(false);
+  });
+});
+
+// ===========================================================================
+// Auto attack & auto buy
+// ===========================================================================
+
+describe('auto attack & auto buy', () => {
+  it('idle auto-attack is on by default, can be turned off, and manual attacks still work', () => {
+    const sim = makeSim({ playerHeroId: 'houyi', playerRole: 'adc', playerArcana: 'crit' });
+    const { hero, enemy } = makeDummy(sim, 6);
+    enemy.stats.hpRegen = 0;
+    const snap = sim.getSnapshot().heroes.find((h) => h.id === hero.id)!;
+    expect(snap.autoAttack).toBe(true);
+    expect(snap.autoBuy).toBe(false);
+    expect(hero.autoAttack).toBe(true);
+    for (const bot of sim.state.heroes.filter((h) => !h.isPlayer)) {
+      expect(bot.autoAttack, `${bot.name} autoAttack`).toBe(true);
+      expect(bot.autoBuy, `${bot.name} autoBuy`).toBe(false);
+    }
+
+    // Idle in range: the hero shoots the stunned enemy without any order.
+    const hp0 = enemy.hp;
+    sim.debugAdvance(1.2);
+    expect(enemy.hp).toBeLessThan(hp0);
+    expect(hero.attackTargetId).toBe(enemy.id);
+
+    // Turn auto-attack off; let in-flight projectiles land, then nothing more happens.
+    sim.setAutoAttack(hero.id, false);
+    expect(hero.autoAttack).toBe(false);
+    expect(sim.getSnapshot().heroes.find((h) => h.id === hero.id)!.autoAttack).toBe(false);
+    sim.debugAdvance(0.6);
+    const hpOff = enemy.hp;
+    sim.debugAdvance(1.4);
+    expect(enemy.hp).toBe(hpOff);
+
+    // A manual basic attack still works while auto-attack is off.
+    sim.debugResetCooldowns(hero.id);
+    expect(sim.basicAttack(hero.id, enemy.id)).toBe(true);
+    sim.debugAdvance(0.6);
+    const hpManual = enemy.hp;
+    expect(hpManual).toBeLessThan(hpOff);
+
+    // Cancel the manual order (stop): with auto-attack off there are no further hits.
+    sim.stop(hero.id);
+    sim.debugAdvance(1.0);
+    expect(enemy.hp).toBe(hpManual);
+
+    // Re-enabling resumes idle auto attacks.
+    sim.setAutoAttack(hero.id, true);
+    sim.debugAdvance(1.2);
+    expect(enemy.hp).toBeLessThan(hpManual);
+  });
+
+  it('does not auto-attack inside the fountain, and resumes once outside', () => {
+    const sim = makeSim({ playerHeroId: 'daji', playerRole: 'mid', playerArcana: 'arcane' });
+    const hero = sim.getPlayer();
+    const enemy = sim.getEnemyHeroes('blue')[0];
+    sim.debugSetLevel(hero.id, 10);
+    sim.debugSetLevel(enemy.id, 10);
+    sim.applyStatus(enemy, { kind: 'stun', duration: 120, sourceId: null });
+    // Stand in the blue fountain (at the player's spawn point) with the enemy well inside attack range.
+    const home = getSpawnPoint('blue', hero.slot);
+    place(sim, hero.id, home.x, home.z);
+    place(sim, enemy.id, home.x + 2.5, home.z);
+    enemy.maxHp = 50_000;
+    enemy.hp = 50_000;
+    sim.drainEvents();
+    sim.debugAdvance(1.5);
+    expect(hero.inFountain).toBe(true);
+    expect(hero.attackTargetId ?? null).toBeNull();
+    expect(hero.attackCooldown).toBe(0);
+
+    // Step out to the open arena: idle auto-attack resumes.
+    place(sim, hero.id, 0, -28);
+    place(sim, enemy.id, 0, -25.5);
+    sim.debugAdvance(1.2);
+    expect(hero.inFountain).toBe(false);
+    expect(hero.attackTargetId).toBe(enemy.id);
+    expect(enemy.hp).toBeLessThan(50_000);
+  });
+
+  it('honours autoAttack / autoBuy match config for the player only', () => {
+    const sim = makeSim({
+      playerHeroId: 'houyi',
+      playerRole: 'adc',
+      playerArcana: 'crit',
+      autoAttack: false,
+      autoBuy: true,
+    });
+    const hero = sim.getPlayer();
+    expect(hero.autoAttack).toBe(false);
+    expect(hero.autoBuy).toBe(true);
+    for (const bot of sim.state.heroes.filter((h) => !h.isPlayer)) {
+      expect(bot.autoAttack).toBe(true);
+      expect(bot.autoBuy).toBe(false);
+    }
+    // Config off: no idle attacks even with a stunned enemy in range.
+    const enemy = sim.getEnemyHeroes('blue')[0];
+    sim.applyStatus(enemy, { kind: 'stun', duration: 120, sourceId: null });
+    place(sim, hero.id, 0, -28);
+    place(sim, enemy.id, 0, -23);
+    sim.debugSetLevel(enemy.id, 10);
+    enemy.stats.hpRegen = 0;
+    sim.drainEvents();
+    const hp0 = enemy.hp;
+    sim.debugAdvance(1.2);
+    expect(enemy.hp).toBe(hp0);
+    // Enabling at runtime takes effect immediately.
+    sim.setAutoAttack(hero.id, true);
+    sim.debugAdvance(1.2);
+    expect(enemy.hp).toBeLessThan(hp0);
+  });
+
+  it('auto-buy is opt-in, buys the recommended order one item per tick, and stops when done', () => {
+    const sim = makeSim();
+    const hero = sim.getPlayer();
+    const build = HEROES.arthur.recommendedItems;
+    expect(build.slice(0, 3)).toEqual(['boots', 'omen', 'witchCloak']);
+    expect(hero.autoBuy).toBe(false);
+
+    // 500 starting gold + 2400 = enough for boots (500) and omen (1900), not the third item.
+    sim.debugAddGold(hero.id, 2400);
+    sim.debugAdvance(0.5);
+    expect(hero.items.filter(Boolean)).toHaveLength(0);
+
+    sim.setAutoBuy(hero.id, true);
+    expect(hero.autoBuy).toBe(true);
+    expect(sim.getSnapshot().heroes.find((h) => h.id === hero.id)!.autoBuy).toBe(true);
+    sim.debugAdvance(1 / 30);
+    expect(hero.items.filter(Boolean)).toEqual(['boots']);
+    sim.debugAdvance(2 / 30);
+    expect(hero.items.filter(Boolean)).toEqual(['boots', 'omen']);
+    sim.debugAdvance(1);
+    expect(hero.items.filter(Boolean)).toEqual(['boots', 'omen']);
+    expect(hero.gold).toBeLessThan(ITEMS[build[2] as keyof typeof ITEMS].cost);
+
+    // Fund the rest of the build: it completes strictly in recommended order.
+    sim.debugAddGold(hero.id, 30_000);
+    sim.debugAdvance(0.5);
+    expect(hero.items.filter(Boolean)).toEqual([...build]);
+    const goldAtComplete = hero.gold;
+    sim.debugAdvance(1);
+    expect(hero.gold).toBeGreaterThanOrEqual(goldAtComplete);
+    expect(hero.items.filter(Boolean)).toEqual([...build]);
+  });
+
+  it('auto-buy waits for gold, respects a full inventory and does nothing after completion', () => {
+    const sim = makeSim({ playerHeroId: 'daji', playerRole: 'mid', playerArcana: 'arcane' });
+    const hero = sim.getPlayer();
+    const build = HEROES.daji.recommendedItems;
+    // Fill the inventory with non-recommended items first; auto-buy must not replace them.
+    const filler = ['ironSword', 'dagger', 'ruby', 'sapphire', 'clothArmor', 'cloak'] as const;
+    sim.debugAddGold(hero.id, 5000);
+    for (const id of filler) expect(sim.buyItem(hero.id, id)).toBe(true);
+    expect(hero.items.filter(Boolean)).toHaveLength(6);
+    sim.debugAddGold(hero.id, 10_000);
+    sim.setAutoBuy(hero.id, true);
+    sim.drainEvents();
+    sim.debugAdvance(1);
+    expect(hero.items.filter(Boolean)).toEqual([...filler]);
+    expect(evsOf(sim.drainEvents(), 'itemBought')).toHaveLength(0);
+
+    // Empty the inventory and set gold to exactly the first recommended item's cost.
+    hero.items = [null, null, null, null, null, null];
+    hero.gold = ITEMS[build[0] as keyof typeof ITEMS].cost; // exactly enough for the first item
+    sim.drainEvents();
+    sim.debugAdvance(1 / 30);
+    expect(hero.items.filter(Boolean)).toEqual([build[0]]);
+    expect(hero.gold).toBeLessThan(ITEMS[build[1] as keyof typeof ITEMS].cost);
+    sim.debugAdvance(1);
+    expect(hero.items.filter(Boolean)).toEqual([build[0]]);
   });
 });

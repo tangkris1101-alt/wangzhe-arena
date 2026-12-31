@@ -3,11 +3,11 @@
 纯 **TypeScript + DOM/CSS** 实现（不依赖 React / Vue、外链字体或外链图片/CDN；界面图标为内联 SVG，英雄头像为本地打包 WebP），覆盖：
 
 - **主菜单**：书法鎏金标题「王者峡谷 · 重燃」、英文副标、开始对局 / 英雄图鉴 / 玩法说明 / 设置、版本号与非官方声明；根节点透明叠层，可直接压在宿主全屏 3D 展示场景之上；金青粒子、祥云 / 海水纹 / 巨幅「燃」字水印。
-- **英雄选择**（`.screen-hero-select`）：10 位英雄卡片（3D 模型渲染头像 / 名称 / 称号 / 定位 / 难度点）、3D 预览容器、属性条、被动 + Q/E/R/F 技能图标（悬停预览、点击固定）、推荐出装（6 件，图标 + 悬停详情）、推荐铭文、对局要诀轮换、分路 5 选（图标）、铭文 5 选（菱形徽章）、难度 3 选、`buildLineup` 实时阵容（我方 / 敌方 5v5，可「换一批」）、开始对局；展示区带英雄徽章水印。
-- **对局 HUD**（`.screen-game`）：顶栏队伍盾徽、比分 / 时间 / 双方经济、史诗资源倒计时、兵线 & 防御塔图标胶囊、击杀 / 推塔 / 史诗事件播报流（英雄头像 / 塔 / 兵 / Boss 图标）、中央公告横幅（首杀 / 推塔 / 暴君 / 主宰 / 胜利等，多公告排队）、左下角 Canvas 小地图（英雄头像标记）、底部英雄面板（头像 / 等级 / 血蓝盾经验 / 图标化增益 / KDA / 补刀 / **Q/E/R/F** 技能图标、冷却与蓝耗与升级提示 / 普攻就绪环 / 6 格图标装备 / 金币 / 商店 / 回城）、低血量红边、阵亡遮罩与复活倒计时、回城进度条、伤害飘字容器、技能 / 装备 / 增益 / 经济 tooltip、操作提示。
-- **对局内浮层**：Tab 按住计分板、P 商店（24 件装备分类 / 价格 / 属性 / 被动 / 购买 / 出售，金币不足 / 已拥有 / 装备栏已满三态）、Esc 暂停菜单（继续 / 设置 / 投降二次确认 / 返回大厅二次确认）。
+- **英雄选择**（`.screen-hero-select`）：10 位英雄卡片（3D 模型渲染头像 / 名称 / 称号 / 定位 / 难度点）、3D 预览容器、属性条、被动 + Q/E/R/F 技能图标（悬停预览、点击固定）、推荐出装（6 件，带 1–6 顺序编号，图标 + 悬停详情）、推荐铭文、对局要诀轮换、分路 5 选（图标）、铭文 5 选（菱形徽章）、难度 3 选、`buildLineup` 实时阵容（我方 / 敌方 5v5，可「换一批」）、开始对局；展示区带英雄徽章水印。
+- **对局 HUD**（`.screen-game`）：顶栏队伍盾徽、比分 / 时间 / 双方经济、史诗资源倒计时、兵线 & 防御塔图标胶囊、击杀 / 推塔 / 史诗事件播报流（英雄头像 / 塔 / 兵 / Boss 图标）、中央公告横幅（首杀 / 推塔 / 暴君 / 主宰 / 胜利等，多公告排队）、左下角 Canvas 小地图（英雄头像标记）、底部英雄面板（头像 / 等级 / 血蓝盾经验 / 图标化增益 / KDA / 补刀 / **Q/E/R/F** 技能图标、冷却与蓝耗与升级提示 / 普攻就绪环 / 6 格图标装备 / 金币 / 商店 / 回城）、**控制台右上方辅助条（自动普攻开关 + 推荐装快捷购买）**、低血量红边、阵亡遮罩与复活倒计时、回城进度条、伤害飘字容器、技能 / 装备 / 增益 / 经济 tooltip（含自动普攻 / 快捷购买 / 自动购买）、操作提示。
+- **对局内浮层**：Tab 按住计分板、P 商店（左：24 件装备分类 / 价格 / 属性 / 被动 / 购买 / 出售，金币不足 / 已拥有 / 装备栏已满三态；右：**推荐出装 6 步顺序 + 一键购买下一件 + 自动购买胶囊开关 + 已购装备/出售**）、Esc 暂停菜单（继续 / 设置 / 投降二次确认 / 返回大厅二次确认）。
 - **结算界面**（`.screen-postgame`）：胜利 / 失败主题、MVP（公式公开，可被 `meta.mvpId` 覆盖）、双方 10 人数据表（KDA / 补刀 / 经济 / 输出 / 承伤 / 治疗 / 装备 + 数据条）、再来一局 / 返回大厅。
-- **全局弹窗**：设置（主音量 / 音乐 / 音效、画质 low/medium/high、镜头震动、自动升级、伤害数字、显示帧率、难度；localStorage 持久化）、英雄图鉴（10 位英雄完整技能 / 推荐出装 / 铭文 / 要点）、玩法说明（规则 + 键位 + 难度）。
+- **全局弹窗**：设置（主音量 / 音乐 / 音效、画质 low/medium/high、镜头震动、**自动普通攻击 / 自动购买推荐装**、自动升级、伤害数字、显示帧率、难度；localStorage 持久化）、英雄图鉴（10 位英雄完整技能 / 推荐出装（1–6 顺序）/ 铭文 / 要点）、玩法说明（规则 + 键位 + 难度 + 自动普攻/推荐出装说明）。
 - **响应式**：1280×720 / 1440×900 / 1920×1080 桌面布局（≥1700px 自动放大字号与面板）。
 
 > 视觉：深墨蓝 `#050a12 → #13273f` + 鎏金 `#e8c477/#ffe7a8` + 青蓝 `#6fe6ff/#4f9bff` + 赤红 `#ff6262`；KaiTi 书法标题 + 玻璃拟态 + **115 个 Game Icons（CC BY 3.0）** + 渐变徽章 / 菱形铭文 / 印章式图标；10 张 3D 模型渲染头像；无 emoji 堆砌。所有样式作用域限定在 `.dsh-ui-root` 下，不污染宿主页面。作者与许可见 [docs/icon-credits.md](../../docs/icon-credits.md)。
@@ -31,8 +31,9 @@ src/ui/
   menu.ts             主菜单
   heroSelect.ts       英雄选择
   hud.ts              HUD 主模块（顶栏、播报、公告、伤害数字、英雄面板、键盘）
+                      ├─ 辅助条（自动普攻开关 / 推荐装快捷购买）
   minimap.ts          Canvas 小地图渲染器（静态底图离屏缓存 + 动态单位）
-  hudShop.ts          商店（P）
+  hudShop.ts          商店（P；推荐出装面板 / 一键购买 / 自动购买开关）
   hudScoreboard.ts    计分板（Tab 按住）
   hudPause.ts         暂停菜单（Esc）
   modals.ts           设置 / 图鉴 / 玩法说明弹窗（ModalLayer）
@@ -67,7 +68,7 @@ import type { SimEvent } from './game/sim/types';
 const ui = createUI({
   container: '#app',           // 默认 #app，其次 body；UI 根节点 #dsh-ui-root 追加到其中（fixed 全屏，z-index: 50，pointer-events: none）
   onStartMatch(config) {
-    // config 已包含：playerHeroId / playerRole / playerArcana / difficulty / seed / autoLevel / allies / enemies
+    // config 已包含：playerHeroId / playerRole / playerArcana / difficulty / seed / autoLevel / autoAttack / autoBuy / allies / enemies
     await startMatch(config);
     ui.updateHud(sim.getSnapshot());
     ui.showScreen('game');     // 主程序负责切到对局屏（未提供 onStartMatch 时 UI 自动切到 game）
@@ -88,7 +89,7 @@ const ui = createUI({
   onPauseChange(paused) {      // 任何模态变化时回调：true=主循环应暂停模拟
     pausedByUI = paused;
   },
-  onBuyItem(itemId) {          // 商店点击购买（商店打开时模拟处于暂停，主程序需手动刷新 HUD）
+  onBuyItem(itemId) {          // 商店卡片 / 推荐面板“购买下一件” / HUD 快捷购买（商店打开时模拟处于暂停，主程序需手动刷新 HUD）
     sim.buyItem(sim.state.playerEntityId, itemId);
     ui.updateHud(sim.getSnapshot());
   },
@@ -104,7 +105,7 @@ const ui = createUI({
     sim.startRecall(sim.state.playerEntityId);
     ui.updateHud(sim.getSnapshot());
   },
-  onSettingsChange(settings) { applyAudioAndQuality(settings); },
+  onSettingsChange(settings) { applyAudioAndQuality(settings); sim.setAutoAttack(player.id, settings.autoAttack); sim.setAutoBuy(player.id, settings.autoBuy); },
   onHeroPreviewChange(heroId) { showcase.mountOrSwitch(heroId); },
   onScreenChange(screen) { showcase.setMode(screen); }, // 可选
   onUiSound(name) { playUiClick(name); },               // 可选：'click' | 'confirm' | 'cancel' | 'open' | 'error' | 'hover'
@@ -133,7 +134,7 @@ function frame(dt: number) {
 
 - UI 只负责界面，不移动、不施法、不代打。技能图标点击 = 有技能点时升级（`onLevelUpSkill`）；无技能点时只给出冷却 / 蓝量 / 提示反馈，不触发施法。
 - UI 只监听并使用 **P**（商店）、**Tab**（按住计分板）、**Esc**（关闭 / 暂停）三个按键；移动、瞄准、普攻、技能 Q/E/R/F、B 回城、空格回中、Ctrl+Q/E/R/F 升级均由主程序处理。**主程序不要重复处理 P / Tab / Esc**。
-- 商店 / 计分板 / 暂停 / 图鉴 / 设置等打开时模拟必须暂停；请以 `ui.isPaused()` 为唯一事实来源（或在 `onPauseChange` 里记录）。打开商店后主循环暂停，因此购买 / 出售 / 升级回调之后请**主动调用 `ui.updateHud(sim.getSnapshot())`**，否则 UI 不会看到状态变化。
+- 商店 / 计分板 / 暂停 / 图鉴 / 设置等打开时模拟必须暂停；请以 `ui.isPaused()` 为唯一事实来源（或在 `onPauseChange` 里记录）。打开商店后主循环暂停，因此购买 / 出售 / 升级回调之后请**主动调用 `ui.updateHud(sim.getSnapshot())`**，否则 UI 不会看到状态变化。**自动购买**发生在模拟层 `tick()`（`Hero.autoBuy`），不是 UI 回调；UI 只负责显示下一件与开关，主程序须在 `onSettingsChange`/开局时把 `autoAttack`、`autoBuy` 同步到模拟层。
 - `handleEvents` 在 `screen !== 'game'` 时会被忽略（避免残留 toast）；可随时安全传入 `[]`。
 - 根节点 `#dsh-ui-root` 为 `position: fixed; inset: 0; z-index: 50; pointer-events: none; overflow: hidden;`。若宿主 3D canvas 的 z-index ≥ 50，请调整 canvas 层级或自行覆写 `.dsh-ui-root { z-index: … }`（启动屏 `#boot-screen` 为 100，会盖在 UI 上直到隐藏）。
 
@@ -150,7 +151,7 @@ function frame(dt: number) {
 | `container` | `HTMLElement \| string` | UI 根节点挂载处；默认 `#app` → `document.body` |
 | `initialScreen` | `'menu' \| 'heroSelect' \| 'game' \| 'postgame'` | 初始屏，默认 `'menu'` |
 | `initialSettings` | `Partial<GameSettings>` | 覆盖默认 / 本地已存设置（不立即写回本地） |
-| `version` | `string` | 页脚版本号，默认 `GAME_VERSION`（1.1.0） |
+| `version` | `string` | 页脚版本号，默认 `GAME_VERSION`（1.2.0） |
 | `initialHeroId` | `HeroId` | 英雄选择初始英雄，默认 `'houyi'`（后羿） |
 | `heroPreviewHost` | `HTMLElement \| null` | 外部 3D 英雄预览容器；传入后会被移入预览区，替换内置 `#hero-preview-host` |
 | `keyHints` | `Partial<KeyHints>` | 覆写界面按键文案（默认见下） |
@@ -160,7 +161,7 @@ function frame(dt: number) {
 | `onSettingsChange` | `(settings: GameSettings) => void` | 任意设置变更（含选人页切难度）；已同步写入 localStorage |
 | `onSurrender` | `() => void` | 暂停「确认投降」 |
 | `onPauseChange` | `(paused: boolean) => void` | 暂停态变化（仅变化时触发一次） |
-| `onBuyItem` | `(itemId: ItemId) => void` | 商店购买（UI 已做余额 / 重复 / 满栏校验，非法点击只弹 toast 不回调） |
+| `onBuyItem` | `(itemId: ItemId) => void` | 商店卡片 / 商店“购买下一件” / HUD 快捷购买（UI 已做余额 / 重复 / 满栏校验，非法点击只弹 toast 不回调） |
 | `onSellItem` | `(slot: number) => void` | 商店出售（0-5 槽位） |
 | `onLevelUpSkill` | `(slot: number) => void` | HUD 技能升级（0-3 槽位，Q/E/R/F） |
 | `onRecall` | `() => void` | 点击 HUD「回城」按钮；不提供时按钮自动隐藏（B 键仍由主程序处理） |
@@ -276,6 +277,15 @@ isPaused() === (screen === 'game') && (商店打开 || 计分板按住 || 暂停
 - **生成与复核**：图标清单在 `scripts/game-icons/selection.json`，作者目录在 `scripts/game-icons/authors.json`；`node scripts/fetch-game-icons.mjs` 生成 `gameIcons.generated.ts`、`docs/icon-credits.md` 与审阅图，并校验映射与清单一致；头像由 `node scripts/render-hero-portraits.mjs` 从现有 3D 模型渲染（`--only=<id>` 可重拍单个）。两份生成物均需与源码一起提交，**不要手改** `gameIcons.generated.ts`。
 - **署名**：图标为 Game Icons（CC BY 3.0 / Zeromancer 部分 CC0），8 位作者完整名单见 [icon-credits.md](../../docs/icon-credits.md)；设置弹窗底部“素材与致谢”与主菜单/选人页脚均展示许可与来源，`THIRD_PARTY_NOTICES.md` 记录整体声明。移除或再分发时必须保留署名。
 
+### 3.8 推荐出装与自动普攻（v1.2.0）
+
+- **共享算法**：`src/game/data/build.ts` 的 `recommendedBuildState(heroId, items, gold)` 同时被 `hudShop.ts`、`hud.ts` 与模拟层 `updateAutoBuy()` 调用；返回值含 `steps[]`（`order/itemId/name/cost/owned/next`）、`nextItem`、`nextItemId`、`ownedCount`、`total`、`emptySlots`、`complete`、`full`、`canBuyNext`、`shortfall`。UI 不自行推导购买顺序。
+- **商店推荐面板**（`hudShop.ts`）：`.shop-side` 包含 `.shop-reco` 与 `.shop-owned`；推荐区 DOM 钩子：`[data-shop-reco-count]`、`[data-shop-reco-list]`（6 × `.reco-step`，`.is-owned` / `.is-next` / `.is-poor` / `.is-full`）、`[data-shop-buy-next]`（`.is-ok` / `.is-poor` / `.is-full` / `.is-complete`）、`[data-shop-buy-next-label]`、`[data-shop-buy-next-note]`、`[data-shop-buy-next-price]`、`[data-shop-toggle="auto-buy"]`（`role="switch"` / `aria-checked`）、`[data-shop-reco]` 页脚摘要。左侧对应下一件的卡片带 `.is-next` 与 `.shop-card__tag--next`。自动购买开关调用 `host.patchSettings({ autoBuy })` 并即时重绘。
+- **HUD 辅助条**（`hud.ts`）：`.hud-assist` 绝对定位于 `.hud-console` 右上方；`[data-hud="toggle-auto-attack"]`（`aria-pressed`、`[data-hud-assist-auto]` 显示开/关）、`[data-hud="quick-buy"]`（`.is-ok` / `.is-poor` / `.is-full` / `.is-complete` / `.is-auto`，`[data-hud-assist-icon]` 图标、`[data-hud-assist-progress]` 进度、`[data-hud-assist-name]`、`[data-hud-assist-cost]`、`[data-hud-assist-note]`）。`aria-disabled` 仅用于“背包满/已集齐”；金币不足仍可点击以提示缺额。`updateAssist()` 随 80ms 快照增量写入，图标只在下一件变化时重建。
+- **开关与快照**：`GameSettings.autoAttack`（默认 `true`）、`autoBuy`（默认 `false`）由 `storage.ts` 白名单持久化；设置弹窗、商店胶囊与 HUD 按钮都走 `host.patchSettings`；`HeroSnapshot.autoAttack/autoBuy` 反映模拟层真实状态。`MatchConfig.autoAttack/autoBuy` 由 `heroSelect.getConfig()` 带入开局；`main.ts` 在 `startMatch`/`applySettings` 中调用 `setAutoAttack`/`setAutoBuy`。
+- **Tooltip**：`resolveTooltip('auto-attack')`、`'quick-buy'`、`'auto-buy'` 分别解释自动普攻规则、下一件/缺额与自动购买行为；`'attack'` tooltip 也提示自动普攻。
+- **不打断输入**：辅助条位于控制台之上、不在 `.hc-economy` 内新增按钮；1280×720 下不与操作提示、小地图、回城条重叠；按钮点击不会向 3D 画布透传。
+
 ---
 
 ## 4. 设置（`GameSettings`）与持久化
@@ -290,6 +300,8 @@ isPaused() === (screen === 'game') && (商店打开 || 计分板按住 || 暂停
 | `showDamageNumbers` | `true` | 开关；为 false 时 `spawnDamageNumber` 忽略（主程序也可读设置自行决定是否飘字） |
 | `showFps` | `false` | 开关（供主程序显示 FPS 用；UI 本身不绘制 FPS） |
 | `autoLevel` | `true` | 开关；作为 `MatchConfig.autoLevel` 传给 `onStartMatch`；关闭后由主程序用 Ctrl+Q/E/R/F 手动升级 |
+| `autoAttack` | `true` | 开关（设置 → 玩法“自动普通攻击” / HUD 胶囊）；作为 `MatchConfig.autoAttack`，并在 `onSettingsChange` 中同步到模拟层。关闭后仅禁用空闲自动普攻，手动普攻不受影响。 |
+| `autoBuy` | `false` | 开关（设置 → 玩法“自动购买推荐装” / 商店胶囊）；作为 `MatchConfig.autoBuy` 并同步到模拟层；开启后模拟层按推荐顺序自动购买下一件。 |
 | `difficulty` | `'normal'` | 简单 / 普通 / 困难；与选人页难度选择双向同步，并写入 `MatchConfig.difficulty` |
 
 - 读取顺序：`DEFAULT_SETTINGS` ← `localStorage[STORAGE_KEYS.settings]` ← `options.initialSettings`。

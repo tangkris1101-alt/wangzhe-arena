@@ -1,4 +1,5 @@
 import { ARCANA } from '../data/arcana';
+import { recommendedBuildState } from '../data/build';
 import { MATCH, TEAM_LABEL } from '../data/constants';
 import { HEROES } from '../data/heroes';
 import { ITEMS } from '../data/items';
@@ -421,6 +422,10 @@ export class MatchSimulation implements MatchSimulationApi {
     }
     const playerHero = this.state.heroes.find((h) => h.isPlayer) ?? this.state.heroes[0];
     this.state.playerEntityId = playerHero.id;
+    // Player-facing automation toggles. Bots keep their own defaults: they
+    // always auto-attack while idle and buy through their shop routine.
+    playerHero.autoAttack = config.autoAttack ?? true;
+    playerHero.autoBuy = config.autoBuy ?? false;
 
     // ---- Towers ----------------------------------------------------------
     for (const def of TOWER_DEFS) {
@@ -694,6 +699,8 @@ export class MatchSimulation implements MatchSimulationApi {
       skillCooldowns: [0, 0, 0, 0],
       skillPoints: 1,
       autoLevel,
+      autoAttack: true,
+      autoBuy: false,
       passiveCooldown: 0,
       passiveStacks: 0,
       passiveTimer: 0,
@@ -2694,6 +2701,20 @@ export class MatchSimulation implements MatchSimulationApi {
     if (hero.autoLevel) this.autoSpendSkillPoints(hero);
   }
 
+  /** Toggle idle auto-attack for a hero. Manual attack orders are never blocked by this. */
+  setAutoAttack(heroId: number, auto: boolean): void {
+    const hero = this.getHero(heroId);
+    if (!hero) return;
+    hero.autoAttack = !!auto;
+  }
+
+  /** Toggle automatic purchase of the next recommended item once affordable. */
+  setAutoBuy(heroId: number, auto: boolean): void {
+    const hero = this.getHero(heroId);
+    if (!hero) return;
+    hero.autoBuy = !!auto;
+  }
+
   /**
    * Emits a tactical `ping` event (attack / retreat / help / onMyWay) for the
    * minimap and audio. Used by UI / AI signal callers; the core bots may call
@@ -2911,6 +2932,7 @@ export class MatchSimulation implements MatchSimulationApi {
       this.cleanup();
       return;
     }
+    this.updateAutoBuy();
 
     for (const hero of st.heroes) {
       if (!hero.alive) continue;
@@ -3492,10 +3514,24 @@ export class MatchSimulation implements MatchSimulationApi {
     }
 
     // Idle: auto attack enemies already in range.
+    if (!hero.autoAttack || hero.inFountain) return;
     const auto = this.findAutoTarget(hero);
     if (auto) {
       hero.facing = angleOf(sub(auto.pos, hero.pos));
       this.tryHeroAttack(hero, auto, time);
+    }
+  }
+
+  /**
+   * Auto-buy: purchase the next recommended item as soon as it is affordable
+   * and there is inventory room. Runs once per tick (one item max per hero).
+   */
+  private updateAutoBuy(): void {
+    for (const hero of this.state.heroes) {
+      if (!hero.autoBuy) continue;
+      const build = recommendedBuildState(hero.heroId, hero.items, hero.gold);
+      if (!build.canBuyNext || !build.nextItemId) continue;
+      this.buyItem(hero.id, build.nextItemId);
     }
   }
 
@@ -5017,6 +5053,8 @@ export class MatchSimulation implements MatchSimulationApi {
       critChance: h.stats.critChance,
       cooldownReduction: h.stats.cooldownReduction,
       autoLevel: h.autoLevel,
+      autoAttack: h.autoAttack,
+      autoBuy: h.autoBuy,
       channel: h.channel ? { ...h.channel, aim: { ...h.channel.aim }, data: h.channel.data ? { ...h.channel.data } : undefined } : null,
       dash: h.dash ? { ...h.dash, from: { ...h.dash.from }, to: { ...h.dash.to }, hitIds: h.dash.hitIds.slice() } : null,
     }));

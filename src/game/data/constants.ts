@@ -2,7 +2,7 @@ import type { Difficulty, Lane, Role, Team } from '../sim/types';
 
 export const GAME_TITLE = '王者峡谷 · 重燃';
 export const GAME_SUBTITLE = 'HONOR ARENA: REFORGED';
-export const GAME_VERSION = '1.1.0';
+export const GAME_VERSION = '1.2.0';
 
 export const TEAM_LABEL: Record<Team, string> = {
   blue: '蓝方',
@@ -233,6 +233,8 @@ export const DEFAULT_SETTINGS = {
   quality: 'high' as QualityLevel,
   cameraShake: true,
   autoLevel: true,
+  autoAttack: true,
+  autoBuy: false,
   showDamageNumbers: true,
   showFps: false,
   difficulty: 'normal' as Difficulty,

@@ -1,4 +1,5 @@
 import { ROLE_INFO } from '../game/data/constants';
+import { recommendedBuildState } from '../game/data/build';
 import { HEROES } from '../game/data/heroes';
 import { ITEM_LIST, ITEMS, getItemSellValue } from '../game/data/items';
 import type { HeroSnapshot, ItemDef, ItemId, MatchSnapshot } from '../game/sim/types';
@@ -51,6 +52,13 @@ export class ShopPanel {
   private heroEl!: HTMLElement;
   private goldEl!: HTMLElement;
   private recoEl!: HTMLElement;
+  private recoListEl!: HTMLElement;
+  private recoCountEl!: HTMLElement;
+  private buyNextEl!: HTMLButtonElement;
+  private buyNextLabelEl!: HTMLElement;
+  private buyNextNoteEl!: HTMLElement;
+  private buyNextPriceEl!: HTMLElement;
+  private autoSwitchEl!: HTMLButtonElement;
   private panelEl!: HTMLElement;
   private counts = new Map<ShopCategory, number>();
 
@@ -90,13 +98,29 @@ export class ShopPanel {
           <div class="shop-grid-wrap">
             <div class="shop-grid" data-shop-grid></div>
           </div>
-          <aside class="shop-owned" aria-label="已购装备">
-            <header class="shop-owned__head">
-              <div><h3>已购装备</h3><em>INVENTORY</em></div>
-              <span data-shop-owned-count>0 / 6</span>
-            </header>
-            <div class="shop-owned__list" data-shop-owned></div>
-            <p class="shop-owned__hint">出售装备返还 <b>60%</b> 金币；每个英雄最多携带 6 件装备。</p>
+          <aside class="shop-side">
+            <section class="shop-reco" aria-label="推荐出装">
+              <header class="shop-reco__head">
+                <div><h3>推荐出装</h3><em>BUILD ORDER</em></div>
+                <div class="shop-reco__tools">
+                  <span class="shop-reco__count" data-shop-reco-count>0 / 6</span>
+                  <button type="button" class="shop-reco__auto" role="switch" aria-checked="false" aria-label="自动购买推荐装" data-shop-toggle="auto-buy" data-tip="auto-buy"><span>自动购买</span><i aria-hidden="true"></i></button>
+                </div>
+              </header>
+              <ol class="shop-reco__list" data-shop-reco-list></ol>
+              <button type="button" class="shop-reco__buy" data-shop-buy-next>
+                <span class="shop-reco__buy-main"><b data-shop-buy-next-label>购买下一件</b><em data-shop-buy-next-note>—</em></span>
+                <span class="shop-reco__buy-price" data-shop-buy-next-price></span>
+              </button>
+            </section>
+            <section class="shop-owned" aria-label="已购装备">
+              <header class="shop-owned__head">
+                <div><h3>已购装备</h3><em>INVENTORY</em></div>
+                <span data-shop-owned-count>0 / 6</span>
+              </header>
+              <div class="shop-owned__list" data-shop-owned></div>
+              <p class="shop-owned__hint">出售返还 <b>60%</b> 金币 · 每个英雄最多携带 6 件</p>
+            </section>
           </aside>
         </div>
         <footer class="shop-foot">
@@ -113,6 +137,13 @@ export class ShopPanel {
     this.heroEl = this.el.querySelector<HTMLElement>('[data-shop-hero]') as HTMLElement;
     this.goldEl = this.el.querySelector<HTMLElement>('[data-shop-gold]') as HTMLElement;
     this.recoEl = this.el.querySelector<HTMLElement>('[data-shop-reco]') as HTMLElement;
+    this.recoListEl = this.el.querySelector<HTMLElement>('[data-shop-reco-list]') as HTMLElement;
+    this.recoCountEl = this.el.querySelector<HTMLElement>('[data-shop-reco-count]') as HTMLElement;
+    this.buyNextEl = this.el.querySelector<HTMLButtonElement>('[data-shop-buy-next]') as HTMLButtonElement;
+    this.buyNextLabelEl = this.el.querySelector<HTMLElement>('[data-shop-buy-next-label]') as HTMLElement;
+    this.buyNextNoteEl = this.el.querySelector<HTMLElement>('[data-shop-buy-next-note]') as HTMLElement;
+    this.buyNextPriceEl = this.el.querySelector<HTMLElement>('[data-shop-buy-next-price]') as HTMLElement;
+    this.autoSwitchEl = this.el.querySelector<HTMLButtonElement>('[data-shop-toggle="auto-buy"]') as HTMLButtonElement;
     this.el.addEventListener('click', this.onClick);
   }
 
@@ -138,7 +169,7 @@ export class ShopPanel {
     if (!this.openFlag) return;
     const hero = playerHeroOf(snapshot);
     const sig = hero
-      ? [this.category, hero.id, hero.heroId, hero.level, hero.gold, hero.items.join(','), hero.kills, hero.deaths, hero.assists].join('|')
+      ? [this.category, hero.id, hero.heroId, hero.level, hero.gold, hero.items.join(','), hero.kills, hero.deaths, hero.assists, hero.autoBuy].join('|')
       : `none|${this.category}`;
     if (sig === this.sig) return;
     this.sig = sig;
@@ -169,6 +200,15 @@ export class ShopPanel {
       this.ownedEl.innerHTML = `<div class="shop-owned__empty">— 空 —</div>`;
       this.ownedCountEl.textContent = '0 / 6';
       this.recoEl.textContent = '—';
+      this.recoListEl.innerHTML = '';
+      this.recoCountEl.textContent = '0 / 6';
+      this.buyNextEl.classList.remove('is-ok', 'is-poor', 'is-full', 'is-complete');
+      this.buyNextEl.setAttribute('aria-disabled', 'true');
+      this.buyNextLabelEl.textContent = '购买下一件';
+      this.buyNextNoteEl.textContent = '—';
+      this.buyNextPriceEl.innerHTML = '';
+      this.autoSwitchEl.classList.remove('is-on');
+      this.autoSwitchEl.setAttribute('aria-checked', 'false');
       return;
     }
 
@@ -176,20 +216,23 @@ export class ShopPanel {
     this.heroEl.innerHTML = `${heroAva(hero.heroId, 'sm', `ava--team-${hero.team}`)}
       <div><b>${esc(def.name)}</b><em>Lv.${hero.level} · ${ROLE_INFO[hero.role]?.name ?? ''}</em></div>`;
     this.goldEl.textContent = fmtNum(hero.gold);
-    this.recoEl.textContent = def.recommendedItems.map((id) => ITEMS[id].name).join(' · ');
+    const build = recommendedBuildState(hero.heroId, hero.items, hero.gold);
+    this.renderBuild(hero, build);
 
     const list = ITEM_LIST.filter((it) => this.category === 'all' || itemCategory(it) === this.category);
     this.gridEl.innerHTML = list
       .map((it) => {
         const state = this.stateOf(hero, it);
         const recommended = def.recommendedItems.includes(it.id);
+        const isNext = build.nextItemId === it.id;
         const stateText =
           state === 'owned' ? '已拥有' : state === 'full' ? '装备栏已满' : state === 'poor' ? `还差 ${fmtNum(it.cost - hero.gold)}` : '点击购买';
-        return `<button type="button" class="shop-card is-${state} ${recommended ? 'is-recommended' : ''}" data-shop-buy="${it.id}" aria-disabled="${state !== 'ok'}" data-tip="shop-item:${it.id}" style="--ec:${it.color}">
+        return `<button type="button" class="shop-card is-${state} ${recommended ? 'is-recommended' : ''} ${isNext ? 'is-next' : ''}" data-shop-buy="${it.id}" aria-disabled="${state !== 'ok'}" data-tip="shop-item:${it.id}" style="--ec:${it.color}">
           <span class="shop-card__icon">${itemEmblem(it.id, 'emblem--lg')}<span class="shop-card__tier">${tierName(it.tier)}</span></span>
           <span class="shop-card__body">
             <span class="shop-card__top">
               <b class="shop-card__name">${esc(it.name)}</b>
+              ${isNext ? '<em class="shop-card__tag shop-card__tag--next">下一件</em>' : ''}
               ${recommended ? '<em class="shop-card__tag shop-card__tag--reco">推荐</em>' : ''}
               ${state === 'owned' ? '<em class="shop-card__tag shop-card__tag--owned">已拥有</em>' : ''}
             </span>
@@ -222,10 +265,62 @@ export class ShopPanel {
     if (rows.length === 0) {
       this.ownedEl.innerHTML = `<div class="shop-owned__empty">${ICONS.bag}<b>还没有装备</b><span>从左侧挑选装备，点击即可购买。</span></div>`;
     } else {
-      const ownedCount = hero.items.filter(Boolean).length;
-      this.ownedEl.innerHTML = rows.join('') + (ownedCount < 6 ? `<div class="shop-owned__free">剩余 ${6 - ownedCount} 个空位</div>` : '');
+      this.ownedEl.innerHTML = rows.join('');
     }
     this.ownedCountEl.textContent = `${hero.items.filter(Boolean).length} / 6`;
+  }
+
+  /** Recommended-build column: ordered steps, next-item button and auto-buy switch. */
+  private renderBuild(hero: HeroSnapshot, build: ReturnType<typeof recommendedBuildState>): void {
+    this.recoCountEl.textContent = `${build.ownedCount} / ${build.total}`;
+    this.recoListEl.innerHTML = build.steps
+      .map((step) => {
+        const stepState = step.owned ? 'is-owned' : step.next ? (build.full ? 'is-full' : build.canBuyNext ? 'is-next is-affordable' : 'is-next is-poor') : '';
+        let meta: string;
+        if (step.owned) meta = `${ICONS.check}<span>已拥有</span>`;
+        else if (step.next) {
+          if (build.full) meta = `<span>栏已满</span>`;
+          else if (build.canBuyNext) meta = `<b>${fmtNum(step.cost)}</b><span>可购买</span>`;
+          else meta = `<b>${fmtNum(step.cost)}</b><span>还差 ${fmtNum(build.shortfall)}</span>`;
+        } else meta = `<b>${fmtNum(step.cost)}</b>`;
+        return `<li class="reco-step ${stepState}" data-reco-step="${step.itemId}">
+          <em class="reco-step__order">${step.order}</em>
+          ${itemEmblem(step.itemId)}
+          <span class="reco-step__name">${esc(step.name)}</span>
+          <span class="reco-step__meta">${meta}</span>
+        </li>`;
+      })
+      .join('');
+
+    this.buyNextEl.classList.toggle('is-ok', build.canBuyNext);
+    this.buyNextEl.classList.toggle('is-poor', !!build.nextItem && !build.full && !build.canBuyNext);
+    this.buyNextEl.classList.toggle('is-full', build.full);
+    this.buyNextEl.classList.toggle('is-complete', build.complete);
+    // Poor is still clickable (shows the missing gold); full / complete are not.
+    this.buyNextEl.setAttribute('aria-disabled', String(build.complete || build.full));
+    if (build.complete) {
+      this.buyNextLabelEl.textContent = '推荐出装已集齐';
+      this.buyNextNoteEl.textContent = `已拥有全部 ${build.total} 件推荐装`;
+      this.buyNextPriceEl.innerHTML = ICONS.check;
+      this.recoEl.textContent = `推荐出装已集齐 · ${build.ownedCount} / ${build.total}`;
+    } else if (build.full) {
+      this.buyNextLabelEl.textContent = '装备栏已满';
+      this.buyNextNoteEl.textContent = '请先出售一件装备再购买下一件';
+      this.buyNextPriceEl.innerHTML = '';
+      this.recoEl.textContent = `下一件：${build.nextItem?.name ?? '—'} · 装备栏已满`;
+    } else if (build.nextItem) {
+      this.buyNextLabelEl.textContent = `购买「${build.nextItem.name}」`;
+      this.buyNextNoteEl.textContent = build.canBuyNext
+        ? hero.autoBuy
+          ? '金币充足 · 自动购买将立即买入'
+          : '第 ' + build.nextItem.order + ` 件 · 点击购买`
+        : `还差 ${fmtNum(build.shortfall)} 金币`;
+      this.buyNextPriceEl.innerHTML = `${ICONS.coin}<b>${fmtNum(build.nextItem.cost)}</b>`;
+      this.recoEl.textContent = `下一件：${build.nextItem.name} · ${build.canBuyNext ? '可购买' : `还差 ${fmtNum(build.shortfall)}`}`;
+    }
+
+    this.autoSwitchEl.classList.toggle('is-on', hero.autoBuy);
+    this.autoSwitchEl.setAttribute('aria-checked', String(hero.autoBuy));
   }
 
   private readonly onClick = (ev: MouseEvent): void => {
@@ -257,6 +352,48 @@ export class ShopPanel {
       if (!hero || !hero.items[slot]) return;
       this.host.options.onUiSound?.('click');
       this.host.sellItem(slot);
+      return;
+    }
+
+    const autoBtn = target.closest<HTMLElement>('[data-shop-toggle="auto-buy"]');
+    if (autoBtn) {
+      const cur = this.host.getSettings().autoBuy;
+      this.host.patchSettings({ autoBuy: !cur });
+      this.host.options.onUiSound?.('click');
+      this.host.showToast(
+        !cur ? '已开启自动购买推荐装：金币足够时按顺序自动买入' : '已关闭自动购买推荐装',
+        'info',
+      );
+      this.sig = '';
+      this.refresh(this.hud.snapshot ?? this.host.getSnapshot());
+      return;
+    }
+
+    const buyNext = target.closest<HTMLElement>('[data-shop-buy-next]');
+    if (buyNext) {
+      const snap = this.hud.snapshot ?? this.host.getSnapshot();
+      const hero = playerHeroOf(snap);
+      if (!hero) return;
+      const build = recommendedBuildState(hero.heroId, hero.items, hero.gold);
+      if (build.complete) {
+        this.host.options.onUiSound?.('error');
+        this.host.showToast('推荐出装已集齐，无需再购买', 'info');
+        return;
+      }
+      if (build.full) {
+        this.host.options.onUiSound?.('error');
+        this.host.showToast('装备栏已满，请先出售一件装备', 'danger');
+        return;
+      }
+      if (!build.nextItemId || !build.nextItem) return;
+      if (!build.canBuyNext) {
+        this.host.options.onUiSound?.('error');
+        this.host.showToast(`金币不足，还差 ${fmtNum(build.shortfall)} 金币`, 'danger');
+        this.shake(buyNext);
+        return;
+      }
+      this.host.options.onUiSound?.('click');
+      this.host.buyItem(build.nextItemId);
       return;
     }
 

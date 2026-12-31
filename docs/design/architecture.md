@@ -1,7 +1,7 @@
 # 架构设计 · Architecture
 
 > **项目**：王者峡谷 · 重燃（Honor Arena: Reforged）— 5v5 网页 MOBA 复刻，非官方同人学习项目  
-> **文档版本**：v1.1（2026-12-27）· 对应代码快照：`src/` 88 个 TS（55,495 行，含 742 行自动生成图标数据）+ 9 个 CSS（10,545 行），`tests/` 3,109 行  
+> **文档版本**：v1.2（2026-12-31）· 对应代码快照：`src/` 89 个 TS（55,977 行，含 742 行自动生成图标数据）+ 9 个 CSS（11,135 行），`tests/` 3,548 行  
 > **权威基线**：若本文与代码不一致，以 `src/game/data/**`、`src/game/sim/**`、`src/main.ts` 为准。相关文档：[玩法设计](./game-design.md) · [美术方向](./art-direction.md) · [平衡](./balance.md) · [测试](./testing.md) · [部署](./deployment.md) · [路线图](./roadmap.md)
 
 ---
@@ -19,7 +19,7 @@
 | **表现与规则解耦** | 技能 id、数值、特效形状来自数据；`executeSkill()` 只做规则与事件，不触碰 Three.js / DOM。 |
 | **数据驱动** | 英雄、装备、铭文、地图、对局常量位于 `src/game/data/**`；UI 与 AI 共用同一份定义。 |
 | **零外部素材** | 运行时仅 `three`；模型/贴图/UI 图形/音效/音乐全部程序化生成。 |
-| **可测试、可复现** | 模拟层在 Node 中直接运行（Vitest 67 项 sim 测试）；AI 可 AI-vs-AI 自动对局；Playwright 通过调试 API 断言真实状态。 |
+| **可测试、可复现** | 模拟层在 Node 中直接运行（Vitest 72 项 sim 测试）；AI 可 AI-vs-AI 自动对局；Playwright 通过调试 API 断言真实状态。 |
 | **性能护栏** | 固定实体上限、对象与几何缓存、低/中/高三档画质、软件渲染自动降档、HUD 节流。 |
 
 ### 1.1 技术栈与版本（`package.json`）
@@ -127,6 +127,7 @@ src/
 │  ├─ data/                   # ★ 单一事实来源
 │  │  ├─ constants.ts         # MATCH 数值、难度、分路、画质预设、默认设置、存储键
 │  │  ├─ heroes.ts            # 10 英雄：属性/成长/被动/4 技能/推荐出装/铭文/要诀/台词/背景
+│  │  ├─ build.ts             # 推荐出装进度计算（顺序/已拥有/下一件/缺额/背包满/已集齐），UI 与模拟层共用
 │  │  ├─ items.ts             # 24 件装备（属性/被动/价格/标签/品阶）
 │  │  ├─ arcana.ts            # 5 套铭文
 │  │  ├─ map.ts               # 160×160 地图：三路、18 塔、2 水晶、10 营地、障碍生成、寻路辅助
@@ -156,7 +157,7 @@ src/
 │  └─ demo.ts + demo.html     # 独立 UI 演示页（开发/历史截图用；生产入口与 CI 均不加载）
 ├─ styles/                    # main / host / menu / hero-select / hud / overlays / postgame / ui / demo
 └─ vite-env.d.ts
-tests/unit/{sim,ai,data,lineup}.test.ts   # Vitest 93 项
+tests/unit/{sim,ai,data,lineup}.test.ts   # Vitest 102 项
 tests/e2e/game.spec.ts                    # Playwright 2 个用例（默认 SwiftShader；GPU 配置另有断言）
 scripts/                                    # 截图 / 在线验证 / smoke / SwiftShader 与 GPU 基准
 .github/workflows/{ci,deploy}.yml
@@ -173,7 +174,7 @@ main.ts ── 组装以上全部；input / audio 为宿主服务
 ```
 
 - `sim/**` 不 import `ui`、`render`、`main`、`three`、DOM 类型与浏览器 API。
-- `data/**` 仅依赖 `sim/types.ts` 与 `sim/rng.ts`（地图障碍生成用确定性 RNG）。
+- `data/**` 仅依赖 `sim/types.ts` 与 `sim/rng.ts`（地图障碍生成用确定性 RNG；`build.ts` 另引用 `sim/items.ts` 的 `MAX_ITEMS` 常量，无运行时循环依赖）。
 - `ui/**` 不 import `render`；3D 展示台由宿主挂在 UI 预留的 DOM 容器中（`#hero-preview-host`、`#menu-showcase`）。
 - **坐标与朝向约定**：模拟层 `facing` 以弧度表示（0 → +X，π/2 → +Z）；模型正面为 +Z，渲染层用 `group.rotation.y = Math.PI / 2 - facing` 对齐。地图 `x` 向东、`z` 向南；小地图/相机方向一致（蓝方左下、红方右上）。
 
@@ -189,7 +190,7 @@ main.ts ── 组装以上全部；input / audio 为宿主服务
 |---|---|
 | 步进 / 事件 | `step(dt)`、`drainEvents()`、`getSnapshot()` |
 | 查询 | `getPlayer()`、`getHero(id)`、`getEntity(id)`、`getHeroes(team?)`、`getEnemyHeroes`、`getAllyHeroes`、`getMinions(team?)`、`getTowers(team?)`、`getMonsters()`、`getCrystal(team)` |
-| 玩家操作 | `commandMove(id, target)`、`commandAttack(id, targetId)`、`setMoveDirection(id, dir)`、`stop(id)`、`basicAttack(id, targetId?)`、`castSkill(id, slot, aim, targetId?)`、`levelUpSkill(id, slot)`、`buyItem(id, itemId)`、`sellItem(id, slot)`、`startRecall(id)`、`cancelRecall(id)`、`setAutoLevel(id, on)`、`surrender(team)`、`ping(id, pos, kind)` |
+| 玩家操作 | `commandMove(id, target)`、`commandAttack(id, targetId)`、`setMoveDirection(id, dir)`、`stop(id)`、`basicAttack(id, targetId?)`、`castSkill(id, slot, aim, targetId?)`、`levelUpSkill(id, slot)`、`buyItem(id, itemId)`、`sellItem(id, slot)`、`startRecall(id)`、`cancelRecall(id)`、`setAutoLevel(id, on)`、`setAutoAttack(id, on)`、`setAutoBuy(id, on)`、`surrender(team)`、`ping(id, pos, kind)` |
 | 调试 | `debugWin`、`debugDamage`、`debugKill`、`debugAdvance`、`debugSetTime`、`debugSetLevel`、`debugAddGold`、`debugResetCooldowns`、`debugSpawnMonster`、`debugSpawnMinion` |
 
 - `state` 是实时可变状态（`MatchState`），**只允许模拟层写入**；渲染/UI 优先用 `getSnapshot()`（只读、深拷贝、HUD 约 12.5 Hz 获取）或直接读取稳定的只读字段。
@@ -208,7 +209,7 @@ main.ts ── 组装以上全部；input / audio 为宿主服务
 | 地图障碍 | 固定种子 `0x0a11ce` 生成，与对局种子无关 | `data/map.ts` |
 | 表现层随机 | 仅用于漂字抖动、粒子/音效变化，不回流到模拟 | `main.ts`、`vfx.ts` |
 
-`step(dt)` 的子步循环把每步 `tick(sub)` 包在 `phase === 'playing'` 检查中；`tick` 顺序：时间推进 → 记录 `prevPos` → 刷兵/野怪/Boss/突然死亡 → 单位计时（状态、Buff、引导、复活、回城）→ 英雄更新 → 弹道 → 区域效果 → 软分离 → 小兵 → 野怪 → 防御塔 → 光环 → 清理死亡小兵/过期效果。模拟层单测验证了 1/60、1/30 与大 dt 的等价时间推进和确定性。
+`step(dt)` 的子步循环把每步 `tick(sub)` 包在 `phase === 'playing'` 检查中；`tick` 顺序：时间推进 → 记录 `prevPos` → 刷兵/野怪/Boss/突然死亡 → 单位计时（状态、Buff、引导、复活、回城、`inFountain`）→ **自动购买 `updateAutoBuy()`** → 英雄更新（含空闲自动普攻）→ 弹道 → 区域效果 → 软分离 → 小兵 → 野怪 → 防御塔 → 光环 → 清理死亡小兵/过期效果。模拟层单测验证了 1/60、1/30 与大 dt 的等价时间推进和确定性。
 
 > **确定性边界**：`performance.now()` 只用于 `AIController.stats`（调试耗时）与宿主帧计时，不影响决策；`Math.random()` 不出现在模拟层。相同种子 + 相同玩家指令序列（或 AI-vs-AI）可复现（`tests/unit/sim.test.ts`、`ai.test.ts`）。
 
@@ -346,12 +347,12 @@ AIController（controller.ts）
 - 实体与效果上限：每队存活小兵 45（`maxMinionsPerTeam`）、弹道 160、区域 80（生成时淘汰最旧）；`cleanup()` 每 tick 回收死亡小兵/失效弹道/失效区域。
 - 渲染：几何按 `(heroId, team)` 缓存；实例化批绘制草/花/碎石/树；静态阴影；低画质关闭 Bloom/阴影/点光并降分辨率、裁剪装饰与远处实体；HUD 80ms 节流；`World.update` 只驱动少量着色器时间/灯光呼吸。
 - AI：每帧 O(1) 计时；完整思考按难度 0.14–0.55s 间隔；团队协调器 ~0.3s；A* 由模拟层缓存（0.45s 重算 + 堵路侧移）。
-- 构建：`manualChunks` 将 `three` 拆为独立 chunk；`chunkSizeWarningLimit: 1800`；`build.target: 'es2022'`；生产无 sourcemap。v1.1.0 产物约 2.05 MB（117 模块；JS gzip 554.5 kB + CSS gzip 35.0 kB + 头像 WebP 162.1 kB）；其中图标内联使应用 JS 增加约 76.7 kB gzip。
+- 构建：`manualChunks` 将 `three` 拆为独立 chunk；`chunkSizeWarningLimit: 1800`；`build.target: 'es2022'`；生产无 sourcemap。v1.2.0 产物约 2.17 MB（118 模块；`three` 620.0 kB + 应用 JS 1,188.6 kB + CSS 202.5 kB + 头像 WebP 162.1 kB；JS+CSS gzip 约 569 kB）；其中图标内联使应用 JS 增加约 76.7 kB gzip，v1.2 推荐出装/HUD 辅助条再增约 14 kB JS 与 11.7 kB CSS。
 - **GPU 基准**（`npm run bench:gpu`，RTX 3070 + ANGLE D3D11，Chromium headless，1440×900，16s 采样，固定 `autoQuality=0`）：首次基准为极致 55.52 fps / 18.0ms / 模拟 0.99×；完成 v1.0.1 优化后在空闲环境复测 **59.2–59.6 fps**（p95 16.7–16.8ms、模拟 1.00×）；v1.1.0 接入图标/头像后复测 **59.91 fps / 16.7ms / 1.00×**（1,231 calls / 1,462,442 三角）。1080p 极致 56.46 fps、1440×900@2× 56.38 fps、均衡 55.84 fps、流畅 57.47 fps（前次）。整帧多 pass（含阴影/Bloom）约 1,246–1,258 draw calls / 147 万三角（high）、1,247 / 129 万（medium）、661–666 / 51 万（low）；`renderer.info` 的统计口径与单 pass 几何量不同。
 - **启动、首波与跨区域优化**（RTX 3070 / 极致，空闲）：点击开始到可操作由约 7.8 秒无反馈冻结改为首局约 10–12 秒带进度加载（含全图实体预热；1440×900 实测 12.2s、4K 画布 11.3s）；复用渲染器后重开/大厅再开约 2.0 秒；0:10 首波卡顿由约 783ms（另有 0:20 约 200ms）降到单次约 50–83ms。v1.0.2 修复首次进入河道/红方基地/野区的 267–612ms 卡死：4K 画布瞬移遍历全图 60.2 fps、首帧后无 >40ms 长帧（修复前 45.9 fps、最长 612ms）。CPU Profile 显示冷启动 61.6% 时间在 `getProgramInfoLog`（着色器编译）。完整对比与实现见 [testing.md](./testing.md) §6.4。
 - **自适应画质**：开局 5 秒后每 0.5s 采样 `realFps`；连续 3 次 < 35 且页面可见、未暂停、自动监控开启时，按 high→medium→low 降一档，toast 告知并持久化设置；手动改画质后本局关闭自动监控；`?autoQuality=0` 关闭（基准脚本固定使用）。注意：只依据本机 FPS，无法识别远程桌面/后台抢占，自动降档可能由外部负载触发；未做 CI 断言（用 CDP CPU 节流手工验证）。
 - **软件渲染基准**（`node scripts/benchmark.mjs`，1440×900、SwiftShader、low）：优化前 1.66 fps / 帧耗时 602ms / 模拟速度 0.44×；优化后 **2.74–2.9 fps / 345–365ms / 0.92–0.94×**。软件渲染仍远低于真实 GPU，但回退路径可用，且模拟追帧接近实时。
-- **GPU 测试链路**：`npm run test:e2e:gpu` 通过 [`playwright.gpu.config.ts`](../../playwright.gpu.config.ts) 以 ANGLE 调用硬件 GPU，用例内断言 `WEBGL_debug_renderer_info` 不是 SwiftShader/llvmpipe；RTX 3070 上 2/2 通过（最近 30.7s + 14.2s），并覆盖加载遮罩、重开与大厅再次开局；v1.1.0 起同时断言图标 SVG、英雄头像加载与全部导航/技能/商店页签图标；耗时随冷编译/并发负载波动（约 0.5–2 分钟）。`--gpu` 基准若仍检测到软件渲染会以非零码失败。CI 的 GitHub 托管 runner 无 GPU，默认配置继续强制 SwiftShader 验证回退路径。
+- **GPU 测试链路**：`npm run test:e2e:gpu` 通过 [`playwright.gpu.config.ts`](../../playwright.gpu.config.ts) 以 ANGLE 调用硬件 GPU，用例内断言 `WEBGL_debug_renderer_info` 不是 SwiftShader/llvmpipe；RTX 3070 上 2/2 通过（v1.2.0 最近 37.0s + 13.2s），并覆盖加载遮罩、重开与大厅再次开局；v1.1.0 起同时断言图标 SVG、英雄头像加载与全部导航/技能/商店页签图标；v1.2.0 起追加推荐出装、快捷/自动购买与自动普攻断言；耗时随冷编译/并发负载波动（约 0.5–2 分钟）。`--gpu` 基准若仍检测到软件渲染会以非零码失败。CI 的 GitHub 托管 runner 无 GPU，默认配置继续强制 SwiftShader 验证回退路径。
 - 当前仍没有 CI FPS 门禁；可用 `getAppState().fps`/`loop`/`quality`/`loading`、DevTools 与基准脚本观测。完整 GPU 数据与命令见 [testing.md §6.2](./testing.md) 与 [scripts/README.md](../../scripts/README.md)。
 
 ### 6.5 加载、预热与跨局复用（v1.0.1 / v1.0.2）
@@ -372,14 +373,14 @@ AIController（controller.ts）
 |---|---|
 | `ui/index.ts` `UIController` | 创建 `#dsh-ui-root`；管理 4 个屏幕（menu / heroSelect / game / postgame）与 3 个弹窗（settings / codex / guide）；汇总暂停（`isPaused() = 对局中 且（HUD 叠层 或 弹窗）打开`）；设置持久化；Toast；键盘路由（Esc 关闭弹窗/返回等）；工具提示解析。 |
 | `menu.ts` | 主菜单：标题、开始、图鉴、玩法说明、设置、右侧竖排诗句/印章、底部版本与非官方声明、菜单粒子（Canvas，遵守 `prefers-reduced-motion`）。 |
-| `heroSelect.ts` | 10 英雄列表、3D 预览宿主、分路/铭文/难度选择、阵容预览（`buildLineup` + “换一批” seed 递增）、技能/被动/属性条/推荐出装/要诀；`getConfig()` 生成 `MatchConfig`。 |
-| `hud.ts` | 顶栏（击杀/经济/时间/野怪倒计时）、小地图、英雄头像/等级/血蓝/经验、被动与 4 技能（冷却、法力不足、层数、可升级提示、Ctrl 提示）、装备栏（6 格）、金币、商店/回城按钮、操作提示、回城引导、阵亡遮罩、低血量遮罩、击杀播报、中央公告、伤害数字、Tooltip。 |
-| `hudShop.ts` | 商店面板：分类（全部/攻击/法术/防御/移动）、24 件卡片、金币/出售价/已购、购买与出售；打开时暂停。 |
+| `heroSelect.ts` | 10 英雄列表、3D 预览宿主、分路/铭文/难度选择、阵容预览（`buildLineup` + “换一批” seed 递增）、技能/被动/属性条/推荐出装（1–6 顺序）/要诀；`getConfig()` 生成 `MatchConfig`（含 `autoAttack` / `autoBuy`）。 |
+| `hud.ts` | 顶栏（击杀/经济/时间/野怪倒计时）、小地图、英雄头像/等级/血蓝/经验、被动与 4 技能（冷却、法力不足、层数、可升级提示、Ctrl 提示）、装备栏（6 格）、金币、商店/回城按钮、**辅助条（`[data-hud="toggle-auto-attack"]` 自动普攻开关 + `[data-hud="quick-buy"]` 推荐装快捷购买）**、操作提示、回城引导、阵亡遮罩、低血量遮罩、击杀播报、中央公告、伤害数字、Tooltip（含 `auto-attack` / `quick-buy` / `auto-buy` 解析）。 |
+| `hudShop.ts` | 商店面板：分类（全部/攻击/法术/防御/移动）、24 件卡片、金币/出售价/已购、购买与出售；右栏“推荐出装”（6 步顺序、已拥有/下一件/价格/缺额、`[data-shop-buy-next]` 一键购买、`[data-shop-toggle="auto-buy"]` 自动购买开关）+ “已购装备”出售；打开时暂停。 |
 | `hudScoreboard.ts` | 按住 Tab 的双方数据表。 |
 | `hudPause.ts` | Esc 暂停菜单：继续、设置、投降（二次确认）、返回大厅（二次确认）。 |
 | `postgame.ts` | 结算：胜负标题/副标题、MVP、双方数据表、玩家高亮、再来一局/返回大厅；`computeHeroRating` / `computeMvp`。 |
 | `minimap.ts` | Canvas 小地图：地形/三路/河道/塔/营地/Boss/英雄/视野框。 |
-| `modals.ts` | 设置（音量、画质、镜头震动、自动升级、伤害数字、显示 FPS、默认难度、恢复默认）、英雄图鉴（10 英雄 + 技能 + 推荐出装/铭文 + 故事；含全部 24 件装备速查）、玩法说明（键位、规则、节奏、技巧）。 |
+| `modals.ts` | 设置（音量、画质、镜头震动、**自动普通攻击、自动购买推荐装**、自动升级、伤害数字、显示 FPS、默认难度、恢复默认）、英雄图鉴（10 英雄 + 技能 + 推荐出装（1–6 顺序）/铭文 + 故事；含全部 24 件装备速查）、玩法说明（键位、规则、节奏、技巧，含自动普攻与推荐出装说明）。 |
 | `art.ts` | 徽章/头像渲染入口：`heroAva()` 输出 3D 模型渲染的 WebP 头像（`HERO_PORTRAITS`），`itemEmblem()`/`skillEmblem()`/`passiveEmblem()`/`arcanaEmblem()`/`roleChip()`/`roleGlyph()` 调用 Game Icons；`seal()` 保留书法印章，`sealIcon()` 输出印章式图标；另含原创线性 `ICONS`、纹样、水印与属性条。 |
 | `gameIcons.ts` | **图标映射与渲染层**：`SKILL_ICONS`（50）、`ITEM_ICONS`（24）、`ARCANA_ICONS`（5）、`ROLE_ICONS`（5）、`HERO_CREST_ICONS`（10）、`BUFF_ICONS`（5）、`SHOP_TAB_ICONS`（5）、`GUIDE_ICONS`（6）、`SECTION_ICONS`（3）、`HUD_PILL_ICONS`（2），`gameIconSvg()` / `gameIconFor()` 输出带 `gico` 类的内联 SVG；另导出作者与署名辅助函数。 |
 | `gameIcons.generated.ts` | **自动生成**的 115 个 Game Icons 数据（`markup`/`author`/`name`）；由 `scripts/fetch-game-icons.mjs` 生成，勿手改。 |
@@ -393,7 +394,7 @@ AIController（controller.ts）
 
 **暂停语义**：对局中只要商店、计分板（按住 Tab）、暂停菜单或弹窗任一打开，`ui.isPaused()` 为真；宿主停止模拟步进与输入，音乐压低至 35%，渲染 `dt=0`；关闭后恢复。`Escape` 优先关闭商店 → 关闭暂停 → 关闭弹窗；`P` 不受暂停菜单影响；`Tab` 在按住期间暂停。窗口失焦/隐藏自动收起计分板；页面隐藏自动打开暂停菜单。
 
-**设置项**（`DEFAULT_SETTINGS`）：`masterVolume 0.8`、`musicVolume 0.45`、`sfxVolume 0.8`、`quality 'high'`、`cameraShake true`、`autoLevel true`、`showDamageNumbers true`、`showFps false`、`difficulty 'normal'`；存储键 `wangzhe-arena:settings:v1`，另有 `tutorial:v1`、`record:v1` 预留。
+**设置项**（`DEFAULT_SETTINGS`）：`masterVolume 0.8`、`musicVolume 0.45`、`sfxVolume 0.8`、`quality 'high'`、`cameraShake true`、`autoLevel true`、`autoAttack true`、`autoBuy false`、`showDamageNumbers true`、`showFps false`、`difficulty 'normal'`；存储键 `wangzhe-arena:settings:v1`，另有 `tutorial:v1`、`record:v1` 预留。`storage.ts` 的布尔白名单已包含 `autoAttack` / `autoBuy`，旧设置自动按默认值补齐；`main.ts` 在 `startMatch` 与 `applySettings` 中把它们同步到模拟层（`setAutoAttack` / `setAutoBuy`）。
 
 ### 7.3 图标、英雄头像与署名（v1.1.0）
 
@@ -404,6 +405,15 @@ AIController（controller.ts）
 - **小地图**：英雄标记半径提升到 6.6/5.2（玩家/其他，按画布缩放），头像裁剪进 `r×0.86` 的圆形；外围仍保留队伍色/玩家金色脉冲环与顶部定位点，因此即使头像缩小仍能识别阵营与玩家。
 - **无障碍与兼容**：装饰性图标一律 `aria-hidden="true"`；带操作含义的按钮保留文字或 `aria-label`；头像为装饰图（`alt=""`）且被相邻英雄名包围。`prefers-color-scheme` 未参与；图标是内联 SVG，不依赖外链字体或图标 CDN。
 - **署名与许可**：图标来自 [Game Icons](https://game-icons.net)（CC BY 3.0；Zeromancer 标注 CC0），逐图标作者/来源见 [icon-credits.md](../icon-credits.md)，总声明见 [THIRD_PARTY_NOTICES.md](../../THIRD_PARTY_NOTICES.md)；游戏内“设置 → 素材与致谢”显示作者与许可。重构/新增图标时须更新 `scripts/game-icons/selection.json`、重跑 `node scripts/fetch-game-icons.mjs`，并同步 `docs/icon-credits.md`。
+
+### 7.4 推荐出装与自动普攻（v1.2.0）
+
+- **共享计算**：`src/game/data/build.ts` 的 `recommendedBuildState(heroId, items, gold)` 是唯一进度算法（纯函数、单测覆盖）；商店、HUD 快捷购买、模拟层 `updateAutoBuy()` 与测试共用，避免三处规则漂移。
+- **商店推荐面板（`hudShop.ts`）**：右栏拆为 `.shop-side`（`.shop-reco` + `.shop-owned`）；推荐区按 `HEROES[id].recommendedItems` 渲染 6 行 `.reco-step`（序号、图标、名称、已拥有/下一件/价格/缺额），`下一件` 同步高亮左侧对应卡片（`.shop-card.is-next` + “下一件”标签），底部 `.shop-reco__buy` 显示下一件名称与价格，是/否可购买通过 `is-ok` / `is-poor` / `is-full` / `is-complete` 区分；右上角 `自动购买` 胶囊开关直接调用 `host.patchSettings({ autoBuy })`。快照签名加入 `hero.autoBuy`，金币/装备/自动开关变化时重绘。
+- **HUD 辅助条（`hud.ts`）**：`.hud-assist` 绝对定位于 `.hud-console` 上方右侧（不改变控制台高度），含自动普攻胶囊（`aria-pressed`）与快捷购买按钮；每 80ms 的 HUD 刷新按签名增量更新文本/类名，图标仅在下一件变化时重建。快捷购买与商店按钮共用同一套校验与提示（金币不足 / 栏满 / 已集齐）。
+- **模拟层**：`Hero.autoAttack` / `Hero.autoBuy` 默认 `true` / `false`（Bot 恒为 `true` / `false`，仍走自身 `shop()`）；`MatchConfig.autoAttack` / `autoBuy` 可覆盖玩家默认；`setAutoAttack()` / `setAutoBuy()` 可在对局中切换。空闲自动普攻位于 `updateHero()` 末尾（`!hero.autoAttack || hero.inFountain` 直接返回）；`updateAutoBuy()` 位于 `tick()` 的单位计时之后、英雄更新之前，对开启者每次最多购买一件推荐装。`HeroSnapshot` 暴露 `autoAttack`、`autoBuy`。
+- **可操作性**：`autoAttack` 关闭后手动普攻与右键追击完全不受影响；`autoBuy` 开启后不卖装备、不替换已购装备，金币不足时等待；两者均随对局重开复位为设置默认（玩家）或 Bot 默认，不跨局保留装备。
+- **无障碍**：开关均为 `role="switch"` / `aria-checked` 或 `aria-pressed`；快捷购买带 `aria-label` 说明下一件与缺额；`aria-disabled` 仅用于“栏满/已集齐”等无动作状态，“金币不足”仍可点击以提示缺额。
 
 ---
 
@@ -485,13 +495,13 @@ AIController（controller.ts）
 | 技能全 1 级开局 | 无解锁等级门槛；F 仅 3 级 | 前期爆发更高、节奏更快；与官方成长曲线不同 |
 | 模拟层单文件较大 | `match.ts` ~4,800 行、`skills.ts` ~1,300 行 | 规则集中、便于保证一致性；后续可按职责拆分（伤害/经济/建筑/野区） |
 | 固定步长 1/30 | 模拟精度与性能折中；渲染位置用指数平滑跟随模拟位置（未用 `prevPos` 做严格插值，属可改进项） | 手感流畅；极低帧率下最多追 12 步（累加器上限 0.75s），超出后丢弃时间债；若需更细腻的 60fps 运动可改为 `prevPos→pos` 按累加器 alpha 插值 |
-| 构建体积 | 约 2.05 MB（three 620 kB + 应用 1.17 MB JS + 191 kB CSS + 162 kB 头像 WebP） | 静态托管可接受；图标内联 + 头像使首次下载增加约 240 kB（gzip 约 112 kB）；后续可按需加载图标/模型或压缩资源 |
+| 构建体积 | 约 2.17 MB（three 620 kB + 应用 1.19 MB JS + 202 kB CSS + 162 kB 头像 WebP） | 静态托管可接受；图标内联 + 头像使首次下载增加约 240 kB（gzip 约 112 kB）；v1.2 推荐出装/HUD 辅助条再增约 14 kB JS + 11.7 kB CSS；后续可按需加载图标/模型或压缩资源 |
 | 首局编译 | 首次进入需编译并预热全图约 122 个着色器程序与 40 个实体视图，约 10–12 秒；重开复用缓存约 2 秒 | 已用加载遮罩与进度替代无反馈冻结，并消除首访新区域卡死；若需进一步缩短可合并材质/程序变体或做构建期着色器缓存 |
-| 软件渲染慢 | 默认 E2E 与截图依赖 SwiftShader | CI E2E 约 2–4 分钟、截图每张数秒；RTX 3070 GPU E2E 约 0.5–2 分钟（最近 44.9 秒；受冷编译/并发负载影响）；可用 `npm run test:e2e:gpu` 在本地硬件验收 |
+| 软件渲染慢 | 默认 E2E 与截图依赖 SwiftShader | CI E2E 约 2–4 分钟（v1.2 本地 2.7m + 1.0m）、截图每张数秒；RTX 3070 GPU E2E 约 0.5–2 分钟（v1.2 最近 37.0s + 13.2s = 50.2 秒；受冷编译/并发负载影响）；可用 `npm run test:e2e:gpu` 在本地硬件验收 |
 | GPU 不随 CI | GitHub 托管 runner 无 GPU；RTX 3070 的 GPU E2E/基准为本地实测 | CI 持续验证软件回退；真实硬件性能记录在 [testing.md](./testing.md) §6.2/§6.4；如需自动门禁需自托管 GPU runner |
 | 帧率对负载敏感 | 同机其它 GPU/CPU 任务或远程桌面串流可显著拉低 FPS；自适应降档只看应用 FPS | 基准需在空闲环境复测并注明负载；卡顿排查先看后台负载/远程环境；可用 `?autoQuality=0` 固定档位 |
 | Lint 告警 | 0 error / 39 warning（未使用变量等；随清理递减） | 不阻断 CI；可逐步清理 |
-| 测试范围 | 单测覆盖 sim/AI/数据/阵容；E2E 2 条主流程（SwiftShader + 可选 GPU）；v1.1.0 添加图标/头像 DOM 与加载断言；RTX 3070 GPU 实测 | 图标审阅图与头像接触表为人工检查；视觉回归、跨浏览器、集显/移动端性能、长时间稳定性（20:00 突然死亡 → 水晶爆破的整局）仍以手工/CI 为主；后续补 |
+| 测试范围 | 单测覆盖 sim/AI/数据/阵容（102 项）；E2E 2 条主流程（SwiftShader + 可选 GPU）；v1.1.0 添加图标/头像 DOM 与加载断言；v1.2.0 添加推荐出装/快捷购买/自动购买/自动普攻断言；RTX 3070 GPU 实测 | 图标审阅图与头像接触表为人工检查；视觉回归、跨浏览器、集显/移动端性能、长时间稳定性（20:00 突然死亡 → 水晶爆破的整局）仍以手工/CI 为主；后续补 |
 | 平衡验证 | 基于设计基线与启发式，无大规模线上数据 | 需要本地自动对局统计/遥测后再调（见 [balance.md](./balance.md)） |
 
 ---
@@ -501,7 +511,7 @@ AIController（controller.ts）
 | 内容 | 入口 |
 |---|---|
 | 模拟层 API 与全部规则细节 | [`src/game/sim/README.md`](../../src/game/sim/README.md) |
-| 数值来源 | [`src/game/data/constants.ts`](../../src/game/data/constants.ts) · [`heroes.ts`](../../src/game/data/heroes.ts) · [`items.ts`](../../src/game/data/items.ts) · [`map.ts`](../../src/game/data/map.ts) |
+| 数值来源 | [`src/game/data/constants.ts`](../../src/game/data/constants.ts) · [`heroes.ts`](../../src/game/data/heroes.ts) · [`items.ts`](../../src/game/data/items.ts) · [`map.ts`](../../src/game/data/map.ts) · [`build.ts`](../../src/game/data/build.ts) |
 | 宿主与主循环 | [`src/main.ts`](../../src/main.ts) |
 | 渲染器与模型 | [`src/game/render/renderer.ts`](../../src/game/render/renderer.ts) · [`models/`](../../src/game/render/models) |
 | UI 入口 | [`src/ui/index.ts`](../../src/ui/index.ts) |

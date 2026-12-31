@@ -240,6 +240,10 @@ export interface Hero extends Unit {
   skillCooldowns: [number, number, number, number];
   skillPoints: number;
   autoLevel: boolean;
+  /** Idle auto-attack: strike enemies already inside attack range when no order is active. */
+  autoAttack: boolean;
+  /** Auto-buy: purchase the next recommended item once it is affordable. */
+  autoBuy: boolean;
   passiveCooldown: number;
   passiveStacks: number;
   passiveTimer: number;
@@ -791,6 +795,8 @@ export interface HeroSnapshot {
   critChance: number;
   cooldownReduction: number;
   autoLevel: boolean;
+  autoAttack: boolean;
+  autoBuy: boolean;
   channel: ChannelState | null;
   dash: DashState | null;
 }
@@ -921,6 +927,8 @@ export interface MatchSimulationApi {
   startRecall(heroId: number): void;
   cancelRecall(heroId: number): void;
   setAutoLevel(heroId: number, auto: boolean): void;
+  setAutoAttack(heroId: number, auto: boolean): void;
+  setAutoBuy(heroId: number, auto: boolean): void;
   surrender(team: Team): void;
   getSnapshot(): MatchSnapshot;
   debugWin(team: Team): void;
@@ -942,6 +950,10 @@ export interface MatchConfig {
   difficulty: Difficulty;
   seed?: number;
   autoLevel?: boolean;
+  /** Player idle auto-attack toggle (default true). Bots always auto-attack. */
+  autoAttack?: boolean;
+  /** Player auto-buy toggle (default false). */
+  autoBuy?: boolean;
   allies?: LineupSlot[];
   enemies?: LineupSlot[];
 }

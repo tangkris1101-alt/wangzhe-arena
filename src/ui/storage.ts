@@ -34,7 +34,7 @@ export function normalizeSettings(raw: unknown, base: GameSettings = DEFAULT_SET
   if (typeof input.difficulty === 'string' && (DIFFICULTIES as string[]).includes(input.difficulty)) {
     out.difficulty = input.difficulty as Difficulty;
   }
-  const bools: (keyof GameSettings)[] = ['cameraShake', 'autoLevel', 'showDamageNumbers', 'showFps'];
+  const bools: (keyof GameSettings)[] = ['cameraShake', 'autoLevel', 'autoAttack', 'autoBuy', 'showDamageNumbers', 'showFps'];
   for (const key of bools) {
     const v = input[key];
     if (typeof v === 'boolean') (out as unknown as Record<string, unknown>)[key] = v;

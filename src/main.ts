@@ -358,6 +358,12 @@ class HonorArenaApp {
       this.teardownMatch(keepRenderer);
       this.setMatchLoading('模拟对局与 AI…', 20);
       this.sim = new MatchSimulation(this.lastMatchConfig);
+      {
+        const player = this.sim.getPlayer();
+        this.sim.setAutoLevel(player.id, this.settings.autoLevel);
+        this.sim.setAutoAttack(player.id, this.settings.autoAttack);
+        this.sim.setAutoBuy(player.id, this.settings.autoBuy);
+      }
       try {
         this.ai = createAIController(this.sim, this.lastMatchConfig.difficulty, seed);
       } catch (err) {
@@ -692,7 +698,11 @@ class HonorArenaApp {
     }
     if (this.sim) {
       const player = this.sim.getPlayer();
-      if (player) this.sim.setAutoLevel(player.id, settings.autoLevel);
+      if (player) {
+        this.sim.setAutoLevel(player.id, settings.autoLevel);
+        this.sim.setAutoAttack(player.id, settings.autoAttack);
+        this.sim.setAutoBuy(player.id, settings.autoBuy);
+      }
     }
     if (qualityChanged) {
       if (this.screen === 'game') {

@@ -1,4 +1,5 @@
 import { MATCH, ROLE_INFO, TEAM_LABEL } from '../game/data/constants';
+import { recommendedBuildState } from '../game/data/build';
 import { HEROES } from '../game/data/heroes';
 import { ITEMS, getItemSellValue } from '../game/data/items';
 import type { HeroDef, HeroId, HeroSnapshot, ItemId, MatchSnapshot, MinimapUnit, SimEvent, Team } from '../game/sim/types';
@@ -176,6 +177,8 @@ function placeholderSnapshot(def: HeroDef): MatchSnapshot {
     critChance: base.critChance,
     cooldownReduction: base.cooldownReduction,
     autoLevel: true,
+    autoAttack: true,
+    autoBuy: false,
     channel: null,
     dash: null,
   };
@@ -290,6 +293,15 @@ export class HudScreen {
   private elGold!: HTMLElement;
   private elRecallBtn!: HTMLButtonElement;
   private elConsole!: HTMLElement;
+  private elAssist!: HTMLElement;
+  private elAssistToggle!: HTMLButtonElement;
+  private elAssistAuto!: HTMLElement;
+  private elAssistBuy!: HTMLButtonElement;
+  private elAssistIcon!: HTMLElement;
+  private elAssistProgress!: HTMLElement;
+  private elAssistName!: HTMLElement;
+  private elAssistCost!: HTMLElement;
+  private elAssistNote!: HTMLElement;
 
   constructor(private readonly host: UIHost) {
     this.hints = { ...DEFAULT_KEY_HINTS, ...(host.options.keyHints ?? {}) };
@@ -403,6 +415,24 @@ export class HudScreen {
 
       <div class="hud-console glass-panel" role="region" aria-label="英雄状态与技能">
         ${cornerOrbs('pn-corners--bright')}
+        <div class="hud-assist" data-hud-assist>
+          <button type="button" class="hud-assist__toggle is-on" data-hud="toggle-auto-attack" data-tip="auto-attack" aria-pressed="true" aria-label="自动普通攻击：开">
+            <span class="hud-assist__dot" aria-hidden="true"></span>
+            <span class="hud-assist__lbl">自动普攻</span>
+            <b data-hud-assist-auto>开</b>
+          </button>
+          <button type="button" class="hud-assist__buy" data-hud="quick-buy" data-tip="quick-buy" aria-label="快捷购买推荐装">
+            <span class="hud-assist__emblem" data-hud-assist-icon></span>
+            <span class="hud-assist__info">
+              <em>推荐出装 <i data-hud-assist-progress>0 / 6</i></em>
+              <b data-hud-assist-name>—</b>
+            </span>
+            <span class="hud-assist__price">
+              <span class="hud-assist__cost"><i class="hud-assist__coin">${ICONS.coin}</i><b data-hud-assist-cost>—</b></span>
+              <em data-hud-assist-note></em>
+            </span>
+          </button>
+        </div>
         <div class="hc-left">
           <div class="hc-portrait" data-hud-portrait data-tip="player-summary" aria-label="英雄信息">
             <div class="hc-avatar" data-hud-avatar></div>
@@ -500,6 +530,15 @@ export class HudScreen {
     this.elGold = q('[data-hud-gold]:not([data-hud-gold="blue"]):not([data-hud-gold="red"])');
     this.elRecallBtn = q('.hc-recallbtn');
     this.elConsole = q('.hud-console');
+    this.elAssist = q('[data-hud-assist]');
+    this.elAssistToggle = q('[data-hud="toggle-auto-attack"]');
+    this.elAssistAuto = q('[data-hud-assist-auto]');
+    this.elAssistBuy = q('[data-hud="quick-buy"]');
+    this.elAssistIcon = q('[data-hud-assist-icon]');
+    this.elAssistProgress = q('[data-hud-assist-progress]');
+    this.elAssistName = q('[data-hud-assist-name]');
+    this.elAssistCost = q('[data-hud-assist-cost]');
+    this.elAssistNote = q('[data-hud-assist-note]');
   }
 
   /* --------------------------- cache primitives -------------------------- */
@@ -715,6 +754,7 @@ export class HudScreen {
     this.el.dataset.team = player.team;
     this.updateTopbar(snapshot, player.team);
     this.updateConsole(snapshot, def, player);
+    this.updateAssist(player);
     this.updateOverlays(snapshot);
     this.minimap.setData(snapshot, snapshot.playerEntityId, player.team);
     this.updateVitals(player);
@@ -909,6 +949,67 @@ export class HudScreen {
     if (!hasRecall) this.elRecallBtn.setAttribute('tabindex', '-1');
 
     this.updateSkills(def, hero);
+  }
+
+  /** HUD assist bar: auto-attack toggle + quick-buy for the next recommended item. */
+  private updateAssist(hero: HeroSnapshot): void {
+    const build = recommendedBuildState(hero.heroId, hero.items, hero.gold);
+
+    // Auto-attack toggle.
+    const autoOn = hero.autoAttack !== false;
+    this.cls('assist-toggle-on', this.elAssistToggle, 'is-on', autoOn);
+    this.attr('assist-toggle-pressed', this.elAssistToggle, 'aria-pressed', String(autoOn));
+    this.attr('assist-toggle-aria', this.elAssistToggle, 'aria-label', `自动普通攻击：${autoOn ? '开' : '关'}`);
+    this.text('assist-auto', this.elAssistAuto, autoOn ? '开' : '关');
+
+    // Quick-buy button.
+    let mode: 'ok' | 'poor' | 'full' | 'complete';
+    let note: string;
+    let aria: string;
+    if (build.complete) {
+      mode = 'complete';
+      note = '已集齐';
+      aria = '推荐出装已集齐';
+    } else if (build.full) {
+      mode = 'full';
+      note = '栏已满';
+      aria = `快捷购买推荐装：${build.nextItem?.name ?? ''}，装备栏已满，请先出售一件装备`;
+    } else if (build.nextItem) {
+      const can = build.canBuyNext;
+      mode = can ? 'ok' : 'poor';
+      note = can ? (hero.autoBuy ? '自动购买' : '点击购买') : `还差 ${fmtNum(build.shortfall)}`;
+      aria = can
+        ? `快捷购买推荐装：${build.nextItem.name}，价格 ${fmtNum(build.nextItem.cost)}`
+        : `快捷购买推荐装：${build.nextItem.name}，金币不足，还差 ${fmtNum(build.shortfall)}`;
+    } else {
+      mode = 'poor';
+      note = '';
+      aria = '快捷购买推荐装';
+    }
+    this.cls('assist-buy-ok', this.elAssistBuy, 'is-ok', mode === 'ok');
+    this.cls('assist-buy-poor', this.elAssistBuy, 'is-poor', mode === 'poor');
+    this.cls('assist-buy-full', this.elAssistBuy, 'is-full', mode === 'full');
+    this.cls('assist-buy-complete', this.elAssistBuy, 'is-complete', mode === 'complete');
+    this.cls('assist-buy-auto', this.elAssistBuy, 'is-auto', !!hero.autoBuy && !build.complete);
+    // Poor is still clickable (it explains how much gold is missing); only
+    // full / complete states have no further action.
+    this.attr('assist-buy-disabled', this.elAssistBuy, 'aria-disabled', String(build.complete || build.full));
+    this.attr('assist-buy-aria', this.elAssistBuy, 'aria-label', aria);
+
+    // Rebuild the emblem only when the target changes.
+    const iconKey = build.nextItemId ?? (build.complete ? 'complete' : 'none');
+    if (this.cache.get('assist-icon') !== iconKey) {
+      this.cache.set('assist-icon', iconKey);
+      this.elAssistIcon.innerHTML = build.nextItemId
+        ? itemEmblem(build.nextItemId)
+        : build.complete
+          ? `<span class="hud-assist__done">${ICONS.check}</span>`
+          : '';
+    }
+    this.text('assist-name', this.elAssistName, build.nextItem ? build.nextItem.name : build.complete ? '推荐装已集齐' : '—');
+    this.text('assist-progress', this.elAssistProgress, `${build.ownedCount}/${build.total}`);
+    this.text('assist-cost', this.elAssistCost, build.nextItem ? fmtNum(build.nextItem.cost) : '—');
+    this.text('assist-note', this.elAssistNote, note);
   }
 
   private updateSkills(def: HeroDef, hero: HeroSnapshot | null): void {
@@ -1390,6 +1491,42 @@ export class HudScreen {
           this.host.showToast('当前未接入回城回调', 'info');
         }
         break;
+      case 'toggle-auto-attack': {
+        const cur = this.host.getSettings().autoAttack;
+        const next = !cur;
+        this.host.options.onUiSound?.('click');
+        this.host.patchSettings({ autoAttack: next });
+        this.host.showToast(
+          next ? '自动普通攻击：开（仅攻击射程内目标，不自动追击）' : '自动普通攻击：关',
+          'info',
+        );
+        break;
+      }
+      case 'quick-buy': {
+        const snap = this.host.getSnapshot() ?? this.snap;
+        const hero = playerOf(snap);
+        if (!hero) break;
+        const build = recommendedBuildState(hero.heroId, hero.items, hero.gold);
+        if (build.complete) {
+          this.host.options.onUiSound?.('error');
+          this.host.showToast('推荐出装已集齐，无需再购买', 'info');
+          break;
+        }
+        if (build.full) {
+          this.host.options.onUiSound?.('error');
+          this.host.showToast('装备栏已满，请先出售一件装备', 'danger');
+          break;
+        }
+        if (!build.nextItemId || !build.nextItem) break;
+        if (!build.canBuyNext) {
+          this.host.options.onUiSound?.('error');
+          this.host.showToast(`金币不足，还差 ${fmtNum(build.shortfall)} 金币`, 'danger');
+          break;
+        }
+        this.host.options.onUiSound?.('click');
+        this.host.buyItem(build.nextItemId);
+        break;
+      }
       default:
         break;
     }
@@ -1571,7 +1708,7 @@ export class HudScreen {
         title: '普攻',
         subtitle: `按键 ${this.hints.attack}（按住可连击）`,
         accent: '#ffd77a',
-        body: '对最近或指定的敌方单位进行普通攻击；也可以右键点击目标进行攻击。普攻是补刀、推塔与持续输出的主要手段。',
+        body: '对最近或指定的敌方单位进行普通攻击；也可以右键点击目标进行攻击。普攻是补刀、推塔与持续输出的主要手段。开启自动普攻后，站立不动且未下达指令时会自动攻击射程内敌人（不自动追击，泉水内不触发）。',
         meta: hero
           ? [
               { label: '攻击力', value: String(Math.round(hero.attackDamage)) },
@@ -1580,6 +1717,54 @@ export class HudScreen {
             ]
           : undefined,
         footer: '合理穿插普攻与技能，伤害更高',
+      };
+    }
+
+    if (key === 'auto-attack') {
+      const on = hero?.autoAttack ?? true;
+      return {
+        kicker: '操作设置',
+        title: '自动普通攻击',
+        subtitle: on ? '当前：开启' : '当前：关闭',
+        accent: '#7fe7ff',
+        body: '英雄站立不动、且没有移动/攻击/施法指令时，会自动普攻射程内最近的敌方单位（优先英雄，其次小兵、野怪、防御塔与水晶）。不会自动追击射程外的目标，泉水内不触发。关闭后仅能通过左键或右键手动普攻，手动普攻不受开关影响。',
+        footer: '点击切换，或前往 设置 → 玩法 调整',
+      };
+    }
+
+    if (key === 'quick-buy') {
+      const build = hero ? recommendedBuildState(hero.heroId, hero.items, hero.gold) : null;
+      const title = build?.nextItem ? `快捷购买 · ${build.nextItem.name}` : build?.complete ? '推荐出装已集齐' : '快捷购买推荐装';
+      const state = !build
+        ? '等待对局数据'
+        : build.complete
+          ? '已拥有全部推荐装'
+          : build.full
+            ? '装备栏已满，请先出售一件装备'
+            : build.canBuyNext
+              ? `价格 ${fmtNum(build.nextItem?.cost ?? 0)} 金币 · 可购买`
+              : `价格 ${fmtNum(build.nextItem?.cost ?? 0)} 金币 · 还差 ${fmtNum(build.shortfall)}`;
+      return {
+        kicker: '推荐出装',
+        title,
+        subtitle: state,
+        accent: '#e8c477',
+        iconHtml: build?.nextItemId ? itemEmblem(build.nextItemId, 'emblem--lg') : undefined,
+        body: '按英雄的推荐顺序（共 6 件）一键购买下一件；也可在商店右侧查看完整顺序，或开启「自动购买推荐装」在金币足够时自动买入。',
+        meta: build ? [{ label: '推荐进度', value: `${build.ownedCount} / ${build.total}` }] : undefined,
+        footer: '按 P 打开商店查看完整推荐出装',
+      };
+    }
+
+    if (key === 'auto-buy') {
+      const on = hero?.autoBuy ?? this.host.getSettings().autoBuy;
+      return {
+        kicker: '推荐出装',
+        title: '自动购买推荐装',
+        subtitle: on ? '当前：开启' : '当前：关闭',
+        accent: '#e8c477',
+        body: '开启后，只要金币足够且装备栏有空位，就会按推荐顺序自动买入下一件推荐装（每 tick 最多一件，死亡或回城时同样生效）。默认关闭，可在 设置 → 玩法 中调整。',
+        footer: '关闭后可用「购买下一件」或 HUD 快捷购买手动购买',
       };
     }
 

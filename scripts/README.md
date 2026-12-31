@@ -7,7 +7,7 @@
 |---|---|---|
 | `smoke.mjs` | 快速打开菜单 → 选人 → 开局，打印状态与截图到 `artifacts/` | `node scripts/smoke.mjs` |
 | `capture-screenshots.mjs` | 以 1440×900、高画质拍摄交付截图到 `docs/screenshots/` | `node scripts/capture-screenshots.mjs` |
-| `verify-online.mjs` | 验证 GitHub Pages 线上站点：菜单 → 选人 3D 预览 → 对局 → 胜利结算 | `node scripts/verify-online.mjs` |
+| `verify-online.mjs` | 验证 GitHub Pages 线上站点：菜单 → 选人（推荐装 1–6 顺序）→ 对局（HUD 辅助条）→ 商店推荐出装面板 → 胜利结算 | `node scripts/verify-online.mjs` |
 | `benchmark.mjs` | 性能采样：默认 SwiftShader 低画质 A/B；`--gpu` 用 ANGLE 调用硬件 GPU（默认 high）并校验非软件渲染 | `node scripts/benchmark.mjs --gpu` |
 | `fetch-game-icons.mjs` | 读取 `game-icons/selection.json` + `authors.json`，拉取/校验 115 个 Game Icons，生成 `src/ui/gameIcons.generated.ts`、`docs/icon-credits.md` 与审阅图 | `node scripts/fetch-game-icons.mjs --batch` |
 | `render-hero-portraits.mjs` | 用现有 3D 模型渲染 10 张 256×256 透明 WebP 英雄头像与接触表 | `node scripts/render-hero-portraits.mjs` |

@@ -916,6 +916,17 @@
   border-radius: 50%;
 }
 
+.dsh-ui-root .build-chip__no {
+  flex: none;
+  min-width: 8px;
+  font-family: var(--font-num);
+  font-size: 8.5px;
+  font-style: normal;
+  font-weight: 600;
+  color: var(--gold);
+  text-align: center;
+}
+
 .dsh-ui-root .build-chip b {
   font-size: 10.5px;
   font-weight: 500;

@@ -2048,6 +2048,253 @@
   display: none;
 }
 
+/* ------------------------------- assist bar ------------------------------- */
+
+.dsh-ui-root .hud-assist {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 8px);
+  z-index: 2;
+  display: flex;
+  align-items: stretch;
+  gap: 6px;
+  pointer-events: none;
+}
+
+.dsh-ui-root .hud-assist button {
+  pointer-events: auto;
+}
+
+.dsh-ui-root .hud-assist__toggle {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 34px;
+  padding: 0 10px;
+  border-radius: 9px;
+  border: 1px solid rgba(140, 170, 210, 0.24);
+  background: linear-gradient(180deg, rgba(13, 27, 47, 0.9), rgba(5, 11, 22, 0.94));
+  color: #b9c6d6;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  cursor: pointer;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.38), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  transition: border-color 0.2s, background 0.2s, color 0.2s, box-shadow 0.2s;
+}
+
+.dsh-ui-root .hud-assist__toggle b {
+  font-weight: 700;
+  color: #9fb0c4;
+}
+
+.dsh-ui-root .hud-assist__dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #64748b;
+  box-shadow: 0 0 0 2px rgba(100, 116, 139, 0.2);
+  transition: background 0.2s, box-shadow 0.2s;
+}
+
+.dsh-ui-root .hud-assist__toggle.is-on {
+  border-color: rgba(111, 230, 255, 0.4);
+  color: #dff8ff;
+}
+
+.dsh-ui-root .hud-assist__toggle.is-on b {
+  color: var(--cyan);
+}
+
+.dsh-ui-root .hud-assist__toggle.is-on .hud-assist__dot {
+  background: var(--cyan);
+  box-shadow: 0 0 0 2px rgba(111, 230, 255, 0.22), 0 0 8px rgba(111, 230, 255, 0.8);
+}
+
+.dsh-ui-root .hud-assist__toggle:hover {
+  border-color: rgba(255, 231, 168, 0.55);
+}
+
+.dsh-ui-root .hud-assist__buy {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 34px;
+  padding: 0 9px 0 6px;
+  border-radius: 9px;
+  border: 1px solid rgba(232, 196, 119, 0.34);
+  background: linear-gradient(180deg, rgba(30, 28, 18, 0.92), rgba(7, 13, 24, 0.95));
+  color: #f1e6c9;
+  text-align: left;
+  cursor: pointer;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.07);
+  transition: border-color 0.2s, box-shadow 0.2s, transform 0.14s var(--ease-out), background 0.2s;
+}
+
+.dsh-ui-root .hud-assist__buy:hover {
+  border-color: rgba(255, 231, 168, 0.7);
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.45), 0 0 18px rgba(232, 196, 119, 0.16);
+}
+
+.dsh-ui-root .hud-assist__buy:active {
+  transform: translateY(1px);
+}
+
+.dsh-ui-root .hud-assist__buy.is-ok {
+  border-color: rgba(255, 220, 150, 0.78);
+  background: linear-gradient(180deg, rgba(70, 54, 22, 0.94), rgba(24, 18, 8, 0.96));
+}
+
+.dsh-ui-root .hud-assist__buy.is-poor {
+  border-color: rgba(160, 120, 110, 0.34);
+}
+
+.dsh-ui-root .hud-assist__buy.is-complete {
+  border-color: rgba(123, 216, 143, 0.45);
+  background: linear-gradient(180deg, rgba(20, 48, 37, 0.92), rgba(6, 16, 15, 0.95));
+}
+
+.dsh-ui-root .hud-assist__buy.is-full {
+  border-color: rgba(255, 150, 130, 0.38);
+}
+
+.dsh-ui-root .hud-assist__emblem {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  line-height: 0;
+}
+
+.dsh-ui-root .hud-assist__emblem .emblem {
+  width: 26px;
+  height: 26px;
+  font-size: 11px;
+  border-radius: 6px;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ec) 55%, transparent), 0 2px 6px rgba(0, 0, 0, 0.4);
+}
+
+.dsh-ui-root .hud-assist__done {
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  color: #8de8a8;
+  background: rgba(60, 130, 86, 0.22);
+  border: 1px solid rgba(123, 216, 143, 0.42);
+}
+
+.dsh-ui-root .hud-assist__done .ico {
+  width: 14px;
+  height: 14px;
+}
+
+.dsh-ui-root .hud-assist__info {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.22;
+  min-width: 0;
+}
+
+.dsh-ui-root .hud-assist__info em {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 8.5px;
+  font-style: normal;
+  letter-spacing: 0.08em;
+  color: #b9a87f;
+  white-space: nowrap;
+}
+
+.dsh-ui-root .hud-assist__info em i {
+  font-style: normal;
+  font-family: var(--font-num);
+  color: var(--gold-hi);
+}
+
+.dsh-ui-root .hud-assist__buy.is-auto .hud-assist__info em::after {
+  content: '自动';
+  padding: 0 3px;
+  border-radius: 3px;
+  font-size: 8px;
+  font-weight: 700;
+  letter-spacing: 0;
+  line-height: 12px;
+  color: #261705;
+  background: linear-gradient(180deg, #ffe9b4, #c9963f);
+}
+
+.dsh-ui-root .hud-assist__info b {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #f6ecd2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.dsh-ui-root .hud-assist__buy.is-complete .hud-assist__info b {
+  color: #bfeccd;
+}
+
+.dsh-ui-root .hud-assist__price {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  justify-content: center;
+  line-height: 1.25;
+  padding-left: 7px;
+  border-left: 1px solid rgba(232, 196, 119, 0.16);
+}
+
+.dsh-ui-root .hud-assist__cost {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  font-family: var(--font-num);
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #ffe08a;
+}
+
+.dsh-ui-root .hud-assist__coin {
+  display: inline-flex;
+  line-height: 0;
+}
+
+.dsh-ui-root .hud-assist__coin .ico {
+  width: 11px;
+  height: 11px;
+  color: var(--gold);
+}
+
+.dsh-ui-root .hud-assist__price em {
+  font-size: 8.5px;
+  font-style: normal;
+  color: #a8b6c7;
+  white-space: nowrap;
+}
+
+.dsh-ui-root .hud-assist__buy.is-ok .hud-assist__price em {
+  color: #ffe7a8;
+}
+
+.dsh-ui-root .hud-assist__buy.is-poor .hud-assist__price em,
+.dsh-ui-root .hud-assist__buy.is-poor .hud-assist__cost,
+.dsh-ui-root .hud-assist__buy.is-full .hud-assist__price em {
+  color: #ff9d8f;
+}
+
+.dsh-ui-root .hud-assist__buy.is-complete .hud-assist__price em {
+  color: #8de8a8;
+}
+
 /* --------------------------------- hints ---------------------------------- */
 
 .dsh-ui-root .hud-hints {

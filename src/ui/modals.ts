@@ -96,7 +96,9 @@ function renderSettings(settings: GameSettings): string {
 
         <section class="set-section">
           <div class="set-section__head"><span class="set-section__glyph">${gameIconSvg(SECTION_ICONS.gameplay)}</span><div><h3>玩法</h3><em>GAMEPLAY</em></div></div>
+          ${switchRow('自动普通攻击', '站立不动时自动攻击射程内敌人；不追击，泉水内不触发', 'autoAttack', settings.autoAttack)}
           ${switchRow('自动升级', '开启后升级自动加点；关闭后用 Ctrl+Q/E/R/F 手动升级', 'autoLevel', settings.autoLevel)}
+          ${switchRow('自动购买推荐装', '金币足够时按推荐顺序自动买入下一件（默认关闭）', 'autoBuy', settings.autoBuy)}
           <div class="set-block">
             <div class="set-block__label"><b>人机难度</b><span>影响人机反应速度、技能命中率与进攻欲望</span></div>
             <div class="seg seg--3" role="group" aria-label="人机难度">
@@ -157,9 +159,9 @@ function renderCodex(heroId: HeroId): string {
   });
 
   const items = hero.recommendedItems
-    .map((id) => {
+    .map((id, i) => {
       const it = ITEMS[id];
-      return `<div class="codex-item">${itemEmblem(id)}<div><b>${esc(it.name)}</b><span>${esc(it.description)}</span></div></div>`;
+      return `<div class="codex-item"><i class="codex-item__no">${i + 1}</i>${itemEmblem(id)}<div><b>${esc(it.name)}</b><span>${esc(it.description)}</span></div></div>`;
     })
     .join('');
 
@@ -249,14 +251,14 @@ function renderGuide(): string {
       color: '#b18cff',
       title: '技能与升级',
       en: 'SKILLS & LEVELS',
-      body: `每位英雄拥有 1 个被动与 4 个主动技能，对应按键 <b>Q / E / R / F</b>（槽位 0-3），终极技能需要达到相应等级并投入技能点。等级上限 ${MATCH.maxLevel} 级。开启自动升级后，升级时自动分配技能点；关闭后按 <b>Ctrl+Q/E/R/F</b> 手动升级，升级后别忘记分配技能点。`,
+      body: `每位英雄拥有 1 个被动与 4 个主动技能，对应按键 <b>Q / E / R / F</b>（槽位 0-3），终极技能需要达到相应等级并投入技能点。等级上限 ${MATCH.maxLevel} 级。开启自动升级后，升级时自动分配技能点；关闭后按 <b>Ctrl+Q/E/R/F</b> 手动升级，升级后别忘记分配技能点。<br/>站立不动时会自动普攻射程内敌人（不追击，泉水内不触发），可在 <b>设置</b> 中关闭。`,
     },
     {
       icon: 'items',
       color: '#ff8a6b',
       title: '装备与商店',
       en: 'ITEMS & SHOP',
-      body: `对局中按 <b>P</b> 打开商店，共有 24 件装备：初始装、进阶装与传说装。每个英雄最多携带 6 件，出售返还 60% 金币；金币不足时无法购买。跟随英雄的推荐出装可以平稳度过前中期。`,
+      body: `对局中按 <b>P</b> 打开商店，共有 24 件装备：初始装、进阶装与传说装。右侧<b>推荐出装</b>按顺序列出该英雄的 6 件推荐装，可一键购买下一件，也可开启<b>自动购买推荐装</b>（默认关闭）。HUD 底部同样有快捷购买与自动普攻开关。每个英雄最多携带 6 件，出售返还 60% 金币；金币不足时无法购买。`,
     },
   ];
 
@@ -299,7 +301,7 @@ function renderGuide(): string {
             <span class="guide-key">${kbd('右键')}<em>点地移动 / 点敌攻击</em></span>
             <span class="guide-key">${kbd('Q')}${kbd('E')}${kbd('R')}${kbd('F')}<em>释放技能</em></span>
             <span class="guide-key">${kbd('B')}<em>回城</em></span>
-            <span class="guide-key">${kbd('P')}<em>商店</em></span>
+            <span class="guide-key">${kbd('P')}<em>商店 · 推荐出装 / 一键购买</em></span>
             <span class="guide-key">${kbd('Tab')}<em>计分板（按住）</em></span>
             <span class="guide-key">${kbd('空格')}<em>镜头回中</em></span>
             <span class="guide-key">${kbd('Esc')}<em>暂停 / 关闭界面</em></span>
@@ -428,7 +430,7 @@ export class ModalLayer {
       return;
     }
     if (el.dataset.setToggle) {
-      const key = el.dataset.setToggle as 'cameraShake' | 'autoLevel' | 'showDamageNumbers' | 'showFps';
+      const key = el.dataset.setToggle as 'cameraShake' | 'autoLevel' | 'autoAttack' | 'autoBuy' | 'showDamageNumbers' | 'showFps';
       const cur = this.host.getSettings()[key];
       this.host.patchSettings({ [key]: !cur } as Partial<GameSettings>);
       this.rerenderAndRefocus(`[data-set-toggle="${key}"]`);

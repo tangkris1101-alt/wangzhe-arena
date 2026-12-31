@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { HEROES, HERO_IDS, HERO_LIST } from '../../src/game/data/heroes';
 import { ITEMS, ITEM_IDS, ITEM_LIST, getItemSellValue } from '../../src/game/data/items';
 import { ARCANA, ARCANA_IDS } from '../../src/game/data/arcana';
+import { recommendedBuildState } from '../../src/game/data/build';
 import { ROLE_ORDER, MATCH, DIFFICULTY_INFO, QUALITY_PRESETS } from '../../src/game/data/constants';
 import {
   BASES,
@@ -61,6 +62,99 @@ describe('hero data', () => {
       const heroes = HERO_LIST.filter((h) => h.roles.includes(role));
       expect(heroes.length, `role ${role}`).toBeGreaterThanOrEqual(2);
     }
+  });
+});
+
+describe('recommended build state', () => {
+  it('resolves every hero to an ordered, unique, valid 6-item build', () => {
+    for (const id of HERO_IDS) {
+      const build = recommendedBuildState(id, [], 0);
+      const recommended = HEROES[id].recommendedItems;
+      expect(build.total, id).toBe(recommended.length);
+      expect(build.steps.map((s) => s.itemId), id).toEqual(recommended);
+      expect(build.steps.map((s) => s.order), id).toEqual(recommended.map((_, i) => i + 1));
+      expect(new Set(build.steps.map((s) => s.itemId)).size, id).toBe(recommended.length);
+      for (const step of build.steps) {
+        expect(ITEMS[step.itemId], `${id} ${step.itemId}`).toBeDefined();
+        expect(step.name).toBe(ITEMS[step.itemId].name);
+        expect(step.cost).toBe(ITEMS[step.itemId].cost);
+        expect(step.owned).toBe(false);
+      }
+      // empty inventory & empty wallet: the first step is next, nothing affordable
+      expect(build.ownedCount).toBe(0);
+      expect(build.emptySlots).toBe(6);
+      expect(build.complete).toBe(false);
+      expect(build.full).toBe(false);
+      expect(build.canBuyNext).toBe(false);
+      expect(build.nextItemId).toBe(recommended[0]);
+      expect(build.steps[0].next).toBe(true);
+      expect(build.steps.slice(1).every((s) => !s.next)).toBe(true);
+      expect(build.shortfall).toBe(ITEMS[recommended[0]].cost);
+    }
+  });
+
+  it('tracks owned items, the next target, affordability and shortfall', () => {
+    const recommended = HEROES.daji.recommendedItems;
+    const [first, second] = recommended;
+    expect(first).toBe('boots');
+    expect(second).toBe('echoStaff');
+
+    const bare = recommendedBuildState('daji', [null, null, null, null, null, null], 0);
+    expect(bare.nextItem?.itemId).toBe(first);
+    expect(bare.shortfall).toBe(ITEMS[first].cost);
+    expect(bare.canBuyNext).toBe(false);
+
+    // exactly enough gold for the first item
+    const exact = recommendedBuildState('daji', [], ITEMS[first].cost);
+    expect(exact.canBuyNext).toBe(true);
+    expect(exact.shortfall).toBe(0);
+
+    // one gold short
+    const short = recommendedBuildState('daji', [], ITEMS[first].cost - 1);
+    expect(short.canBuyNext).toBe(false);
+    expect(short.shortfall).toBe(1);
+
+    // first item owned, second is 1 gold short
+    const progress = recommendedBuildState('daji', [first, null, null, null, null, null], ITEMS[second].cost - 1);
+    expect(progress.ownedCount).toBe(1);
+    expect(progress.emptySlots).toBe(5);
+    expect(progress.steps[0]).toMatchObject({ itemId: first, owned: true, next: false });
+    expect(progress.steps[1]).toMatchObject({ itemId: second, owned: false, next: true });
+    expect(progress.nextItemId).toBe(second);
+    expect(progress.canBuyNext).toBe(false);
+    expect(progress.shortfall).toBe(1);
+
+    // enough gold for the second
+    const afford = recommendedBuildState('daji', [null, second, null, null, null, null], ITEMS[second].cost);
+    expect(afford.nextItemId).toBe(first);
+    expect(afford.canBuyNext).toBe(true);
+    expect(afford.ownedCount).toBe(1);
+  });
+
+  it('reports complete when every recommended item is owned', () => {
+    const recommended = [...HEROES.arthur.recommendedItems];
+    const build = recommendedBuildState('arthur', recommended, 99_999);
+    expect(build.complete).toBe(true);
+    expect(build.full).toBe(false);
+    expect(build.nextItem).toBeNull();
+    expect(build.nextItemId).toBeNull();
+    expect(build.ownedCount).toBe(recommended.length);
+    expect(build.canBuyNext).toBe(false);
+    expect(build.shortfall).toBe(0);
+    expect(build.emptySlots).toBe(6 - recommended.length);
+    expect(build.steps.every((s) => s.owned && !s.next)).toBe(true);
+  });
+
+  it('reports full when the inventory is full but the build is incomplete', () => {
+    const filler = ITEM_IDS.filter((id) => !HEROES.arthur.recommendedItems.includes(id)).slice(0, 6);
+    expect(filler).toHaveLength(6);
+    const build = recommendedBuildState('arthur', filler, 99_999);
+    expect(build.complete).toBe(false);
+    expect(build.full).toBe(true);
+    expect(build.emptySlots).toBe(0);
+    expect(build.nextItemId).toBe(HEROES.arthur.recommendedItems[0]);
+    expect(build.canBuyNext).toBe(false);
+    expect(build.ownedCount).toBe(0);
   });
 });
 
