@@ -71,7 +71,7 @@ const snap = sim.getSnapshot(); // 只读快照（深拷贝）
 - `setAutoBuy(id, on)`：开关自动购买推荐装（默认关）。每个 tick 在 `updateUnitTimers` 之后调用 `updateAutoBuy()`：对开启者用 `recommendedBuildState(hero.heroId, hero.items, hero.gold)` 取下一件，金币足够且有空位则 `buyItem`，每 tick 至多一件；金币不足、6 格满或已集齐时跳过；不会自动出售或替换。
 - `startRecall`：存活、未硬控/沉默/引导/冲刺即可；受击、硬控、沉默、定身、移动/攻击/施法、`stop` 均会取消；
   完成传送到本方出生点 `getSpawnPoint(team, slot)`。
-- `ping(heroId, pos, kind)`：额外公开方法，emit `ping` 事件（`attack|retreat|help|onMyWay`）。
+- `ping(heroId, pos, kind)`：额外公开方法，emit `ping` 事件（`attack|retreat|help|onMyWay`）并记录最新信号；`getLastPing(team?)` 返回 `{ heroId, team, pos, kind, time }` 的副本（无则 `null`，新对局清空），供 HUD/AI 使用。
 
 ## 战斗规则
 
@@ -188,3 +188,5 @@ recallComplete/buff/announcement/matchEnd/sfx/ping/minionSpawn/monsterSpawn/mons
     一血仅标记/播报无额外金币；连杀仅记录 `event.streak`，无赏金。
 12. 主宰先锋在击杀后 +2s / +14s 生成；`MinionType` 无 'super'，超级兵用 `isSuper=true` + `minionType='melee'` + super 数值。
 13. 召唤师技能未实现；仅有回城。
+14. 多杀（v1.3）：同一英雄在 10s 滚动窗口内连续击杀 2–5 名敌方英雄时，`kill` 事件带 `multiKill`，公告 kind=`multiKill`（双杀/三杀/四杀/五杀）；英雄阵亡时清空自己的多杀链。连杀在 3–8 杀阈值带 `streakTitle`（大杀特杀/主宰比赛/无人能挡/横扫千军/天下无双/超神），公告 kind=`streak`；`firstBlood` 优先于多杀/连杀公告。均不改变金币、经验、助攻或赏金。
+15. 战术信号（v1.3）：`ping()` 仅记录并广播信号，不产生移动/攻击指令；AI 在 `BotController.think()` 中对最近 4s 的队友信号做限时响应（低血/回城/引导/紧急守家优先，不冲敌方泉水）；无信号时行为与确定性不变。

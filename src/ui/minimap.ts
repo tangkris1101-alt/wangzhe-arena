@@ -11,7 +11,7 @@ import {
   BASE_WALL_RADIUS,
   TOWER_DEFS,
 } from '../game/data/map';
-import type { MinimapUnit, Team, TowerSnapshot } from '../game/sim/types';
+import type { MinimapUnit, PingKind, Team, TowerSnapshot } from '../game/sim/types';
 import type { MinimapData, MinimapDataObject, MinimapViewport } from './types';
 import { HERO_PORTRAITS } from './art';
 
@@ -24,6 +24,13 @@ interface NormalizedMinimap {
 
 const TEAM_COLOR: Record<string, string> = { blue: '#4f9bff', red: '#ff6262' };
 const TEAM_LIGHT: Record<string, string> = { blue: '#b7e4ff', red: '#ffc2b3' };
+const PING_LIFETIME = 2600;
+const PING_COLORS: Record<PingKind, string> = {
+  attack: '#ff8a5c',
+  retreat: '#7fe7ff',
+  help: '#9be8a8',
+  onMyWay: '#ffd77a',
+};
 
 function normalizeMinimap(data: MinimapData): NormalizedMinimap {
   if (Array.isArray(data)) return { units: data };
@@ -56,6 +63,7 @@ export class MinimapRenderer {
   private towers: TowerSnapshot[] | undefined;
   private bosses: NormalizedMinimap['bosses'];
   private viewport: MinimapViewport | undefined;
+  private pings: { x: number; z: number; kind: PingKind; at: number }[] = [];
   private playerId = 0;
   private playerTeam: Team = 'blue';
   private readonly portraits = new Map<string, HTMLImageElement>();
@@ -100,6 +108,34 @@ export class MinimapRenderer {
   setPlayer(entityId: number, team: Team): void {
     this.playerId = entityId;
     this.playerTeam = team;
+  }
+
+  /** Add a tactical ping marker (auto-expires, capped at 8). */
+  addPing(ping: { x: number; z: number; kind: PingKind }): void {
+    this.pings.push({ x: ping.x, z: ping.z, kind: ping.kind, at: performance.now() });
+    if (this.pings.length > 8) this.pings.splice(0, this.pings.length - 8);
+  }
+
+  clearPings(): void {
+    this.pings = [];
+  }
+
+  /** Convert a DOM pointer position over the minimap canvas to world coordinates. */
+  clientToWorld(clientX: number, clientY: number): { x: number; z: number } | null {
+    if (this.size <= 0) return null;
+    const rect = this.canvas.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return null;
+    if (clientX < rect.left || clientX > rect.right || clientY < rect.top || clientY > rect.bottom) return null;
+    const px = ((clientX - rect.left) / rect.width) * this.size;
+    const py = ((clientY - rect.top) / rect.height) * this.size;
+    const p = this.pad();
+    const inner = Math.max(1, this.size - p * 2);
+    const xr = Math.min(1, Math.max(0, (px - p) / inner));
+    const zr = Math.min(1, Math.max(0, (py - p) / inner));
+    return {
+      x: MAP_BOUNDS.minX + xr * (MAP_BOUNDS.maxX - MAP_BOUNDS.minX),
+      z: MAP_BOUNDS.minZ + zr * (MAP_BOUNDS.maxZ - MAP_BOUNDS.minZ),
+    };
   }
 
   start(): void {
@@ -562,6 +598,90 @@ export class MinimapRenderer {
         ctx.arc(x, y - r - 1.5, 1.6, 0, Math.PI * 2);
         ctx.fill();
       }
+    }
+    this.drawPings(ctx, now, scale);
+  }
+
+  private drawPings(ctx: CanvasRenderingContext2D, now: number, scale: number): void {
+    if (this.pings.length === 0) return;
+    this.pings = this.pings.filter((p) => now - p.at <= PING_LIFETIME);
+    for (const p of this.pings) {
+      const t = Math.min(1, Math.max(0, (now - p.at) / PING_LIFETIME));
+      const x = this.mx(p.x);
+      const y = this.mz(p.z);
+      const color = PING_COLORS[p.kind];
+      const alpha = t < 0.7 ? 1 : Math.max(0, (1 - t) / 0.3);
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      // expanding ring
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.arc(x, y, 3 + (1 - Math.pow(1 - t, 2)) * 13 * scale, 0, Math.PI * 2);
+      ctx.stroke();
+      // dark diamond backing
+      ctx.translate(x, y);
+      ctx.fillStyle = 'rgba(6, 12, 22, 0.86)';
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(0, -6.5 * scale);
+      ctx.lineTo(6.5 * scale, 0);
+      ctx.lineTo(0, 6.5 * scale);
+      ctx.lineTo(-6.5 * scale, 0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      // glyph
+      ctx.strokeStyle = color;
+      ctx.fillStyle = color;
+      ctx.lineWidth = 1.5;
+      this.drawPingGlyph(ctx, p.kind, scale);
+      ctx.restore();
+    }
+  }
+
+  private drawPingGlyph(ctx: CanvasRenderingContext2D, kind: PingKind, scale: number): void {
+    const s = Math.max(0.85, scale);
+    ctx.beginPath();
+    if (kind === 'attack') {
+      // crosshair / swords
+      ctx.moveTo(-3 * s, -3 * s);
+      ctx.lineTo(3 * s, 3 * s);
+      ctx.moveTo(3 * s, -3 * s);
+      ctx.lineTo(-3 * s, 3 * s);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(0, 0, 1.2 * s, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (kind === 'retreat') {
+      // down chevron
+      ctx.moveTo(-3.4 * s, -1.2 * s);
+      ctx.lineTo(0, 2.6 * s);
+      ctx.lineTo(3.4 * s, -1.2 * s);
+      ctx.moveTo(-3.4 * s, -4 * s);
+      ctx.lineTo(0, -0.2 * s);
+      ctx.lineTo(3.4 * s, -4 * s);
+      ctx.stroke();
+    } else if (kind === 'help') {
+      // exclamation mark
+      ctx.moveTo(0, -4 * s);
+      ctx.lineTo(0, 1.2 * s);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(0, 3.6 * s, 1.1 * s, 0, Math.PI * 2);
+      ctx.fill();
+    } else {
+      // gather: diamond + dot
+      ctx.moveTo(0, -4 * s);
+      ctx.lineTo(4 * s, 0);
+      ctx.lineTo(0, 4 * s);
+      ctx.lineTo(-4 * s, 0);
+      ctx.closePath();
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(0, 0, 1.3 * s, 0, Math.PI * 2);
+      ctx.fill();
     }
   }
 

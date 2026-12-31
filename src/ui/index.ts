@@ -270,6 +270,14 @@ class UIController implements GameUI, UIHost {
     this.hud.setPauseMenu(open);
   }
 
+  setAimState(state: import('./types').SkillAimUiState | null): void {
+    this.hud.setAimState(state);
+  }
+
+  setHoveredEnemy(id: number | null): void {
+    this.hud.setHoveredEnemy(id);
+  }
+
   /* -------------------------- pause bookkeeping -------------------------- */
 
   private computePaused(): boolean {

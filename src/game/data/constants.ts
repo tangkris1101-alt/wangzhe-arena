@@ -2,7 +2,7 @@ import type { Difficulty, Lane, Role, Team } from '../sim/types';
 
 export const GAME_TITLE = '王者峡谷 · 重燃';
 export const GAME_SUBTITLE = 'HONOR ARENA: REFORGED';
-export const GAME_VERSION = '1.2.0';
+export const GAME_VERSION = '1.3.0';
 
 export const TEAM_LABEL: Record<Team, string> = {
   blue: '蓝方',
@@ -241,3 +241,19 @@ export const DEFAULT_SETTINGS = {
 };
 
 export type GameSettings = typeof DEFAULT_SETTINGS;
+
+/**
+ * Positive gold events that deserve a floating "+N 金币" combat text for the
+ * player. Passive income, purchases and debug grants stay silent.
+ */
+export const FLOATING_GOLD_REASONS: readonly string[] = [
+  'minion',
+  'minionShare',
+  'monster',
+  'kill',
+  'assist',
+  'tower',
+  'towerTeam',
+  'bossTeam',
+  'sell',
+];

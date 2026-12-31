@@ -20,6 +20,7 @@ import type {
   Vec2,
 } from '../sim/types';
 import { QUALITY_PRESETS, type QualityLevel } from '../data/constants';
+import type { SkillAimPreview } from '../data/aim';
 import { CameraController } from './camera';
 import { VFXManager } from './vfx';
 import { createWorld } from './world';
@@ -330,10 +331,15 @@ export class GameRenderer {
   private height = 1;
   private hoveredId: number | null = null;
   private aimPos: Vec2 | null = null;
+  private skillPreview: SkillAimPreview | null = null;
   private selectionRing: THREE.Mesh;
   private hoverRing: THREE.Mesh;
   private aimRing: THREE.Mesh;
+  private skillRangeRing: THREE.Mesh;
+  private skillAoeRing: THREE.Mesh;
+  private skillAimLine: THREE.Mesh;
   private ringGeo: THREE.RingGeometry;
+  private skillRangeGeo: THREE.RingGeometry;
   private bubbleGeo: THREE.SphereGeometry;
   private stunGeo: THREE.TorusGeometry;
   private disposed = false;
@@ -394,15 +400,41 @@ export class GameRenderer {
     }
     this.vfx = new VFXManager(this.scene, options.quality, this.effectivePixelRatio());
     this.ringGeo = new THREE.RingGeometry(0.92, 1.12, 48);
+    this.skillRangeGeo = new THREE.RingGeometry(0.985, 1.0, 96);
     this.bubbleGeo = new THREE.SphereGeometry(1, 24, 16);
     this.stunGeo = new THREE.TorusGeometry(0.62, 0.06, 8, 24);
     this.selectionRing = this.createGroundRing('#ffe7a8', 0.9);
     this.hoverRing = this.createGroundRing('#ff6b6b', 0.85);
     this.aimRing = this.createGroundRing('#8fe8ff', 0.55);
+    this.skillRangeRing = this.createGroundRing('#8fe8ff', 0.6, this.skillRangeGeo);
+    this.skillAoeRing = this.createGroundRing('#8fe8ff', 0.42);
+    this.skillAimLine = new THREE.Mesh(
+      new THREE.PlaneGeometry(1, 0.14),
+      new THREE.MeshBasicMaterial({
+        color: '#8fe8ff',
+        transparent: true,
+        opacity: 0.42,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+        toneMapped: false,
+      }),
+    );
+    this.skillAimLine.rotation.order = 'YXZ';
+    this.skillAimLine.rotation.x = -Math.PI / 2;
+    this.skillAimLine.position.y = 0.09;
+    this.skillAimLine.renderOrder = 11;
     this.selectionRing.visible = false;
     this.hoverRing.visible = false;
     this.aimRing.visible = false;
-    this.scene.add(this.selectionRing, this.hoverRing, this.aimRing);
+    this.skillPreview = null;
+    this.skillRangeRing.visible = false;
+    this.skillAoeRing.visible = false;
+    this.skillAimLine.visible = false;
+    this.skillRangeRing.visible = false;
+    this.skillAoeRing.visible = false;
+    this.skillAimLine.visible = false;
+    this.scene.add(this.selectionRing, this.hoverRing, this.aimRing, this.skillRangeRing, this.skillAoeRing, this.skillAimLine);
     this.setupPostprocessing();
     this.resize(window.innerWidth, window.innerHeight);
     if (typeof ResizeObserver !== 'undefined') {
@@ -414,7 +446,7 @@ export class GameRenderer {
     }
   }
 
-  private createGroundRing(color: string, opacity: number): THREE.Mesh {
+  private createGroundRing(color: string, opacity: number, geo: THREE.RingGeometry = this.ringGeo): THREE.Mesh {
     const material = new THREE.MeshBasicMaterial({
       color,
       transparent: true,
@@ -424,7 +456,7 @@ export class GameRenderer {
       side: THREE.DoubleSide,
       toneMapped: false,
     });
-    const mesh = new THREE.Mesh(this.ringGeo, material);
+    const mesh = new THREE.Mesh(geo, material);
     mesh.rotation.x = -Math.PI / 2;
     mesh.position.y = 0.09;
     mesh.renderOrder = 11;
@@ -641,6 +673,11 @@ export class GameRenderer {
     this.aimPos = pos;
   }
 
+  /** Show the range ring / landing circle / direction line for a held skill. */
+  setSkillPreview(preview: SkillAimPreview | null): void {
+    this.skillPreview = preview;
+  }
+
   handleEvents(events: SimEvent[]): void {
     if (!this.sim) return;
     this.vfx.handleEvents(events, this.sim);
@@ -793,6 +830,55 @@ export class GameRenderer {
       this.aimRing.scale.setScalar(0.8 + Math.sin(t * 4) * 0.08);
     } else {
       this.aimRing.visible = false;
+    }
+    this.updateSkillPreview(player, t);
+  }
+
+  private updateSkillPreview(player: Hero | undefined, t: number): void {
+    const preview = this.skillPreview;
+    if (!preview || !player || !player.alive) {
+      this.skillRangeRing.visible = false;
+      this.skillAoeRing.visible = false;
+      this.skillAimLine.visible = false;
+      return;
+    }
+    const pulse = 0.5 + 0.5 * Math.sin(t * 5.2);
+    if (preview.range > 0.05) {
+      this.skillRangeRing.visible = true;
+      this.skillRangeRing.position.set(player.pos.x, 0.075, player.pos.z);
+      this.skillRangeRing.scale.setScalar(preview.range);
+      const mat = this.skillRangeRing.material as THREE.MeshBasicMaterial;
+      mat.color.set(preview.color);
+      mat.opacity = 0.5 + pulse * 0.22;
+    } else {
+      this.skillRangeRing.visible = false;
+    }
+
+    const dx = preview.target.x - player.pos.x;
+    const dz = preview.target.z - player.pos.z;
+    const dist = Math.hypot(dx, dz);
+    if (preview.mode === 'direction' && dist > 0.35) {
+      this.skillAimLine.visible = true;
+      const angle = Math.atan2(dz, dx);
+      this.skillAimLine.position.set(player.pos.x + dx / 2, 0.09, player.pos.z + dz / 2);
+      this.skillAimLine.rotation.y = -angle;
+      this.skillAimLine.scale.set(dist, 1, 1);
+      const mat = this.skillAimLine.material as THREE.MeshBasicMaterial;
+      mat.color.set(preview.color);
+      mat.opacity = 0.32 + pulse * 0.14;
+    } else {
+      this.skillAimLine.visible = false;
+    }
+
+    if (preview.showAoe && preview.radius > 0.05) {
+      this.skillAoeRing.visible = true;
+      this.skillAoeRing.position.set(preview.target.x, 0.085, preview.target.z);
+      this.skillAoeRing.scale.setScalar(preview.radius);
+      const mat = this.skillAoeRing.material as THREE.MeshBasicMaterial;
+      mat.color.set(preview.color);
+      mat.opacity = 0.3 + pulse * 0.16;
+    } else {
+      this.skillAoeRing.visible = false;
     }
   }
 
@@ -1354,12 +1440,20 @@ export class GameRenderer {
     this.selectionRing.removeFromParent();
     this.hoverRing.removeFromParent();
     this.aimRing.removeFromParent();
+    this.skillRangeRing.removeFromParent();
+    this.skillAoeRing.removeFromParent();
+    this.skillAimLine.removeFromParent();
     this.ringGeo.dispose();
+    this.skillRangeGeo.dispose();
+    this.skillAimLine.geometry.dispose();
+    (this.skillAimLine.material as THREE.Material).dispose();
     this.bubbleGeo.dispose();
     this.stunGeo.dispose();
     (this.selectionRing.material as THREE.Material).dispose();
     (this.hoverRing.material as THREE.Material).dispose();
     (this.aimRing.material as THREE.Material).dispose();
+    (this.skillRangeRing.material as THREE.Material).dispose();
+    (this.skillAoeRing.material as THREE.Material).dispose();
     this.composer?.dispose();
     this.renderer.dispose();
   }

@@ -445,9 +445,22 @@ export type SfxName =
   | 'respawn'
   | 'boss'
   | 'firstBlood'
+  | 'ping'
   | 'victory'
   | 'defeat'
   | 'announce';
+
+/** Tactical ping kinds emitted by `MatchSimulation.ping()` / `SimEvent('ping')`. */
+export type PingKind = 'attack' | 'retreat' | 'help' | 'onMyWay';
+
+/** Latest ping record kept by the simulation for HUD / AI reactions. */
+export interface PingRecord {
+  heroId: number;
+  team: Team;
+  pos: Vec2;
+  kind: PingKind;
+  time: number;
+}
 
 export type VfxShape =
   | 'slash'
@@ -633,6 +646,10 @@ export type SimEvent =
       pos: Vec2;
       firstBlood: boolean;
       streak: number;
+      /** Number of kills in the current multi-kill chain (>= 2 when set). */
+      multiKill?: number;
+      /** Streak title awarded on this kill (threshold 3-8 only). */
+      streakTitle?: string;
     })
   | (SimEventBase & {
       type: 'assist';
@@ -704,7 +721,9 @@ export type SimEvent =
         | 'wave'
         | 'boss'
         | 'tower'
-        | 'firstBlood';
+        | 'firstBlood'
+        | 'multiKill'
+        | 'streak';
       team?: Team;
     })
   | (SimEventBase & {
@@ -723,7 +742,7 @@ export type SimEvent =
       type: 'ping';
       heroId: number;
       pos: Vec2;
-      kind: 'attack' | 'retreat' | 'help' | 'onMyWay';
+      kind: PingKind;
     })
   | (SimEventBase & {
       type: 'minionSpawn';
@@ -929,6 +948,8 @@ export interface MatchSimulationApi {
   setAutoLevel(heroId: number, auto: boolean): void;
   setAutoAttack(heroId: number, auto: boolean): void;
   setAutoBuy(heroId: number, auto: boolean): void;
+  /** Latest tactical ping (optionally filtered by team). */
+  getLastPing(team?: Team): PingRecord | null;
   surrender(team: Team): void;
   getSnapshot(): MatchSnapshot;
   debugWin(team: Team): void;

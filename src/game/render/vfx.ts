@@ -1022,6 +1022,14 @@ export class VFXManager {
           this.ring(event.pos, '#ffcf6b', 0.6, 4.5, 0.6, { y: 0.15 });
           break;
         }
+        case 'ping': {
+          const color =
+            event.kind === 'attack' ? '#ff8a5c' : event.kind === 'retreat' ? '#7fe7ff' : event.kind === 'help' ? '#9be8a8' : '#ffd77a';
+          this.ring(event.pos, color, 0.45, 3.6, 1.05, { y: 0.16, startOpacity: 0.9 });
+          this.ring(event.pos, '#ffffff', 0.2, 1.8, 0.55, { y: 0.18, startOpacity: 0.55 });
+          this.burst(event.pos, color, 8, { y: 0.8, speed: 2.2, size: 0.32, life: 0.55, gravity: -0.6 });
+          break;
+        }
         case 'matchEnd': {
           this.shake = Math.max(this.shake, 0.6);
           break;

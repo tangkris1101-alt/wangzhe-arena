@@ -15,6 +15,7 @@ await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 60000 });
 await page.waitForSelector('#dsh-ui-root', { timeout: 60000 });
 await page.waitForSelector('.screen-menu.is-active', { timeout: 60000 });
 console.log('menu loaded:', await page.title());
+console.log('footer version:', (await page.locator('.menu-foot').innerText()).split('\n')[0]);
 await page.waitForTimeout(1500);
 await page.locator('[data-menu="start"]').click();
 await page.waitForSelector('.screen-hero-select.is-active', { timeout: 60000 });
@@ -45,6 +46,26 @@ const assist = await page.evaluate(() => {
   };
 });
 console.log('hud assist:', JSON.stringify(assist));
+const v13 = await page.evaluate(() => {
+  const q = (sel) => document.querySelector(sel);
+  return {
+    hintsSignal: (q('[data-hud-hints]')?.textContent ?? '').includes('信号'),
+    aimHint: !!q('[data-hud-aim]'),
+    targetPanel: !!q('[data-hud-target]'),
+    minimap: !!q('[data-hud-minimap]'),
+  };
+});
+console.log('hud v1.3 elements:', JSON.stringify(v13));
+const mm = await page.locator('[data-hud-minimap]').boundingBox();
+if (mm) {
+  await page.mouse.click(Math.round(mm.x + mm.width * 0.65), Math.round(mm.y + mm.height * 0.35));
+  await page.waitForTimeout(250);
+  const ping = await page.evaluate(() => ({
+    last: window.__HONOR_ARENA__.getSim().getLastPing(),
+    text: document.querySelector('[data-hud-ping]')?.textContent,
+  }));
+  console.log('minimap ping:', JSON.stringify(ping));
+}
 await page.keyboard.press('p');
 await page.waitForSelector('.shop-layer:not([hidden])', { timeout: 15000 });
 const shop = await page.evaluate(() => ({

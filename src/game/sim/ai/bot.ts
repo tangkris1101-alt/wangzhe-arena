@@ -223,6 +223,40 @@ export class BotController implements BotLike {
     if (plan.defend && plan.defend.members.includes(hero.id)) {
       if (runDefend(this, bf, plan)) return;
     }
+    // 4.5) Teammate pings: a short, bounded response. Retreat / low HP /
+    // urgent base defence always win; the reaction only lasts while the ping
+    // is recent (see MatchSimulation.getLastPing / ping()).
+    const ping = this.sim.getLastPing(this.team);
+    if (
+      ping &&
+      ping.heroId !== hero.id &&
+      now - ping.time <= 4.0 &&
+      !atBase &&
+      !hero.recall.active &&
+      !hero.channel &&
+      hpPct >= 0.45 &&
+      !(plan.defend && plan.defend.urgent && plan.defend.targetId === bf.ownCrystal.id)
+    ) {
+      if (ping.kind === 'retreat') {
+        if (distance(hero.pos, ping.pos) <= 18) {
+          this.mem.mode = 'ping';
+          this.mem.tag = 'retreat';
+          this.moveTo(baseCenter(this.team));
+          return;
+        }
+      } else {
+        const dist = distance(hero.pos, ping.pos);
+        // Do not charge into the enemy fountain for a ping.
+        if (dist > 4 && dist < 60 && distance(ping.pos, baseCenter(this.enemyTeam)) >= 14) {
+          const angle = (hero.slot / 5) * Math.PI * 2;
+          const dest = { x: ping.pos.x + Math.cos(angle) * 2.2, z: ping.pos.z + Math.sin(angle) * 2.2 };
+          this.mem.mode = 'ping';
+          this.mem.tag = ping.kind;
+          this.moveTo(dest);
+          return;
+        }
+      }
+    }
     if (plan.boss && plan.boss.members.includes(hero.id)) {
       if (runBoss(this, bf, plan)) return;
     }

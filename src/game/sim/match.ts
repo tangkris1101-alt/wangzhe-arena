@@ -16,6 +16,7 @@ import {
 } from '../data/map';
 import { buildLineup } from '../data/lineup';
 import { makeStats } from '../data/stats';
+import { MULTI_KILL_WINDOW, multiKillTitle, streakTitleAt } from '../data/titles';
 import { ITEM_PASSIVE, collectItemStats, firstEmptySlot, hasItem, sellValue } from './items';
 import {
   add,
@@ -59,6 +60,8 @@ import type {
   MinionType,
   Monster,
   MonsterType,
+  PingKind,
+  PingRecord,
   Projectile,
   ProjectileShape,
   SimEvent,
@@ -317,6 +320,9 @@ export class MatchSimulation implements MatchSimulationApi {
   private lightningCounts = new Map<number, number>();
   private lastCombatTime = new Map<number, number>();
   private killStreak = new Map<number, number>();
+  /** Rolling multi-kill chain per hero: kills within MULTI_KILL_WINDOW. */
+  private multiKills = new Map<number, { count: number; lastAt: number }>();
+  private lastPingRecord: PingRecord | null = null;
   private chaseRepathAt = new Map<number, number>();
   private auraState = new Map<number, boolean>();
   private pendingSuperWaves: { team: Team; at: number }[] = [];
@@ -1970,6 +1976,8 @@ export class MatchSimulation implements MatchSimulationApi {
 
     let firstBlood = false;
     let streak = 0;
+    let multiKillCount = 0;
+    let streakTitle: string | null = null;
     let killGold = 0;
     let killXp = 0;
     if (killerHero) {
@@ -1982,8 +1990,13 @@ export class MatchSimulation implements MatchSimulationApi {
       else this.state.redKills += 1;
       streak = (this.killStreak.get(killerHero.id) ?? 0) + 1;
       this.killStreak.set(killerHero.id, streak);
+      const prevMulti = this.multiKills.get(killerHero.id);
+      multiKillCount = prevMulti && time - prevMulti.lastAt <= MULTI_KILL_WINDOW ? prevMulti.count + 1 : 1;
+      this.multiKills.set(killerHero.id, { count: multiKillCount, lastAt: time });
+      streakTitle = streakTitleAt(streak);
     }
     this.killStreak.set(victim.id, 0);
+    this.multiKills.delete(victim.id);
     if (!this.state.firstBlood) {
       this.state.firstBlood = true;
       firstBlood = true;
@@ -2028,17 +2041,23 @@ export class MatchSimulation implements MatchSimulationApi {
       firstBlood,
       streak,
     };
+    if (multiKillCount >= 2) killEvent.multiKill = multiKillCount;
+    if (streakTitle) killEvent.streakTitle = streakTitle;
     if (killerHeroId) killEvent.killerHeroId = killerHeroId;
     if (killerName) killEvent.killerName = killerName;
     this.emit(killEvent);
 
     const killText = killerName ? `${killerName} 击杀了 ${victim.name}` : `${victim.name} 阵亡`;
+    const multiTitle = multiKillTitle(multiKillCount);
     if (firstBlood) {
       this.announce(killerName ? `第一滴血！${killerName} 击杀了 ${victim.name}` : `第一滴血！${victim.name} 阵亡`, 'firstBlood', undefined, killerHero?.team as Team | undefined);
       this.emitSfx('firstBlood', victim.pos, 0.9);
+    } else if (multiTitle && killerName) {
+      this.announce(`${multiTitle}！${killerName} 击杀了 ${victim.name}`, 'multiKill', undefined, killerHero?.team as Team | undefined);
+    } else if (streakTitle && killerName) {
+      this.announce(`${streakTitle}！${killerName} 击杀了 ${victim.name}`, 'streak', undefined, killerHero?.team as Team | undefined);
     } else {
-      const sub = streak >= 3 ? `连杀 ${streak}！` : undefined;
-      this.announce(killText, 'kill', sub, killerHero?.team as Team | undefined);
+      this.announce(killText, 'kill', undefined, killerHero?.team as Team | undefined);
     }
     void source;
   }
@@ -2720,10 +2739,17 @@ export class MatchSimulation implements MatchSimulationApi {
    * minimap and audio. Used by UI / AI signal callers; the core bots may call
    * it through `(sim as MatchSimulation).ping(...)`.
    */
-  ping(heroId: number, pos: Vec2, kind: Extract<SimEvent, { type: 'ping' }>['kind'] = 'onMyWay'): void {
+  ping(heroId: number, pos: Vec2, kind: PingKind = 'onMyWay'): void {
     if (this.state.phase !== 'playing') return;
     const hero = this.getHero(heroId);
     if (!hero) return;
+    this.lastPingRecord = {
+      heroId,
+      team: hero.team as Team,
+      pos: { x: pos.x, z: pos.z },
+      kind,
+      time: this.state.time,
+    };
     this.emit({
       type: 'ping',
       time: this.state.time,
@@ -2731,6 +2757,14 @@ export class MatchSimulation implements MatchSimulationApi {
       pos: { x: pos.x, z: pos.z },
       kind,
     });
+  }
+
+  /** Latest tactical ping (optionally filtered by team); used by the HUD/AI. */
+  getLastPing(team?: Team): PingRecord | null {
+    const last = this.lastPingRecord;
+    if (!last) return null;
+    if (team && last.team !== team) return null;
+    return { ...last, pos: { x: last.pos.x, z: last.pos.z } };
   }
 
   // ---- Recall --------------------------------------------------------------

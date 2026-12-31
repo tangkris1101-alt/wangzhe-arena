@@ -282,7 +282,8 @@ export type BotMode =
   | 'heal'
   | 'boss'
   | 'push'
-  | 'defend';
+  | 'defend'
+  | 'ping';
 
 export interface VelocityTrack {
   x: number;

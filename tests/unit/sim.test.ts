@@ -2366,3 +2366,89 @@ describe('auto attack & auto buy', () => {
     expect(hero.items.filter(Boolean)).toEqual([build[0]]);
   });
 });
+
+describe('multi-kill, streak call-outs & pings', () => {
+  it('chains multi-kills within the window, then resets and awards the next streak title', () => {
+    const sim = makeSim();
+    const hero = sim.getPlayer();
+    const enemies = sim.getEnemyHeroes('blue');
+    sim.debugSetLevel(hero.id, 10);
+    for (const e of enemies) sim.debugSetLevel(e.id, 5);
+    sim.drainEvents();
+
+    // Three quick kills: 1st = first blood, 2nd = 双杀, 3rd = 三杀.
+    expect(sim.dealDamage(hero, enemies[0], 99_999, { damageType: 'true' }).killed).toBe(true);
+    expect(sim.dealDamage(hero, enemies[1], 99_999, { damageType: 'true' }).killed).toBe(true);
+    expect(sim.dealDamage(hero, enemies[2], 99_999, { damageType: 'true' }).killed).toBe(true);
+    let evs = sim.drainEvents();
+    const kills = evsOf(evs, 'kill');
+    expect(kills).toHaveLength(3);
+    expect(kills[0]).toMatchObject({ firstBlood: true, streak: 1 });
+    expect(kills[0].multiKill).toBeUndefined();
+    expect(kills[1]).toMatchObject({ firstBlood: false, streak: 2, multiKill: 2 });
+    expect(kills[2]).toMatchObject({ streak: 3, multiKill: 3, streakTitle: '大杀特杀' });
+    const anns = evsOf(evs, 'announcement');
+    expect(anns.some((a) => a.kind === 'firstBlood')).toBe(true);
+    expect(anns.some((a) => a.kind === 'multiKill' && a.text.includes('双杀'))).toBe(true);
+    expect(anns.some((a) => a.kind === 'multiKill' && a.text.includes('三杀'))).toBe(true);
+
+    // Wait out the 10s multi-kill window: the 4th kill is a new chain (streak 4).
+    sim.debugAdvance(10.6);
+    sim.drainEvents();
+    expect(sim.dealDamage(hero, enemies[3], 99_999, { damageType: 'true' }).killed).toBe(true);
+    evs = sim.drainEvents();
+    const fourth = evsOf(evs, 'kill')[0];
+    expect(fourth.multiKill).toBeUndefined();
+    expect(fourth.streak).toBe(4);
+    expect(fourth.streakTitle).toBe('主宰比赛');
+    const fourthAnn = evsOf(evs, 'announcement');
+    expect(fourthAnn.some((a) => a.kind === 'streak' && a.text.includes('主宰比赛'))).toBe(true);
+    expect(fourthAnn.some((a) => a.kind === 'multiKill')).toBe(false);
+  });
+
+  it('resets a hero multi-kill chain when that hero dies', () => {
+    const sim = makeSim();
+    const hero = sim.getPlayer();
+    const enemies = sim.getEnemyHeroes('blue');
+    sim.debugSetLevel(hero.id, 10);
+    for (const e of enemies) sim.debugSetLevel(e.id, 5);
+    sim.drainEvents();
+    sim.dealDamage(hero, enemies[0], 99_999, { damageType: 'true' });
+    sim.dealDamage(hero, enemies[1], 99_999, { damageType: 'true' });
+    sim.drainEvents();
+    // An enemy kills the player, wiping the player's chain.
+    sim.dealDamage(enemies[2], hero, 99_999, { damageType: 'true' });
+    sim.drainEvents();
+    // Respawn the player immediately, then kill a third enemy: chain starts at 1.
+    hero.respawnTimer = 0.05;
+    sim.debugAdvance(0.2);
+    sim.drainEvents();
+    expect(hero.alive).toBe(true);
+    sim.dealDamage(hero, enemies[2], 99_999, { damageType: 'true' });
+    const evs = sim.drainEvents();
+    const kill = evsOf(evs, 'kill').find((k) => k.killerId === hero.id)!;
+    expect(kill.multiKill).toBeUndefined();
+    expect(kill.streak).toBe(1);
+    expect(evsOf(evs, 'announcement').some((a) => a.kind === 'multiKill')).toBe(false);
+  });
+
+  it('records the latest ping for HUD/AI, filtered by team', () => {
+    const sim = makeSim();
+    const hero = sim.getPlayer();
+    expect(sim.getLastPing()).toBeNull();
+    sim.ping(hero.id, { x: 12, z: -34 }, 'attack');
+    expect(sim.getLastPing()).toMatchObject({ heroId: hero.id, team: 'blue', kind: 'attack', pos: { x: 12, z: -34 } });
+    expect(sim.getLastPing('blue')?.kind).toBe('attack');
+    expect(sim.getLastPing('red')).toBeNull();
+    const red = sim.getEnemyHeroes('blue')[0];
+    sim.ping(red.id, { x: 30, z: 20 }, 'retreat');
+    expect(sim.getLastPing('red')).toMatchObject({ heroId: red.id, team: 'red', kind: 'retreat', pos: { x: 30, z: 20 } });
+    expect(sim.getLastPing('blue')).toBeNull();
+    // Returned record is a copy; mutating it must not affect the simulation.
+    const copy = sim.getLastPing('red')!;
+    copy.pos.x = 999;
+    expect(sim.getLastPing('red')?.pos.x).toBe(30);
+    // A fresh match has no stale ping.
+    expect(makeSim().getLastPing()).toBeNull();
+  });
+});

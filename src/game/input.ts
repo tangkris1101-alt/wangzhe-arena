@@ -6,6 +6,8 @@
  *   right button   — move to point / attack enemy under cursor
  *   Q E R F        — four hero skills (slots 0-3)
  *   1 2 3 4        — aliases for skills
+ *   hold skill key — show aim preview; release casts; right-click cancels
+ *   G              — request gather ping at the cursor
  *   B              — recall
  *   P              — shop
  *   Tab            — scoreboard
@@ -34,6 +36,7 @@ export interface MouseState {
 export class InputManager {
   private keys = new Set<string>();
   private pressed = new Set<string>();
+  private released = new Set<string>();
   private mousePressed = new Set<number>();
   private mouse: MouseState = { x: 0, y: 0, ndcX: 0, ndcY: 0, left: false, right: false };
   private wheel = 0;
@@ -55,6 +58,7 @@ export class InputManager {
   };
 
   private onKeyUp = (e: KeyboardEvent): void => {
+    if (this.keys.has(e.code)) this.released.add(e.code);
     this.keys.delete(e.code);
   };
 
@@ -94,6 +98,7 @@ export class InputManager {
   private onBlur = (): void => {
     this.keys.clear();
     this.pressed.clear();
+    this.released.clear();
     this.mouse.left = false;
     this.mouse.right = false;
     this.mousePressed.clear();
@@ -115,6 +120,7 @@ export class InputManager {
       code === 'KeyF' ||
       code === 'KeyB' ||
       code === 'KeyP' ||
+      code === 'KeyG' ||
       code === 'Digit1' ||
       code === 'Digit2' ||
       code === 'Digit3' ||
@@ -168,6 +174,7 @@ export class InputManager {
     if (!enabled) {
       this.keys.clear();
       this.pressed.clear();
+      this.released.clear();
       this.mouse.left = false;
       this.mouse.right = false;
       this.mousePressed.clear();
@@ -197,6 +204,36 @@ export class InputManager {
       for (const code of SKILL_ALIASES[slot]) {
         if (this.pressed.has(code)) {
           this.pressed.delete(code);
+          return slot;
+        }
+      }
+    }
+    return null;
+  }
+
+  /** Edge-triggered skill keydown (slot 0-3), alias-aware. */
+  consumeSkillPress(): number | null {
+    return this.consumeFrom(this.pressed);
+  }
+
+  /** Edge-triggered skill keyup (slot 0-3), alias-aware. */
+  consumeSkillRelease(): number | null {
+    return this.consumeFrom(this.released);
+  }
+
+  /** True while any key/alias bound to the skill slot is held down. */
+  isSkillDown(slot: number): boolean {
+    const codes = SKILL_ALIASES[slot];
+    if (!codes) return false;
+    for (const code of codes) if (this.keys.has(code)) return true;
+    return false;
+  }
+
+  private consumeFrom(set: Set<string>): number | null {
+    for (let slot = 0; slot < SKILL_ALIASES.length; slot++) {
+      for (const code of SKILL_ALIASES[slot]) {
+        if (set.has(code)) {
+          set.delete(code);
           return slot;
         }
       }
@@ -248,5 +285,6 @@ export class InputManager {
   endFrame(): void {
     this.pressed.clear();
     this.mousePressed.clear();
+    this.released.clear();
   }
 }

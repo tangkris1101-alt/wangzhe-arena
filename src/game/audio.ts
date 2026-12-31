@@ -296,6 +296,10 @@ export class AudioManager {
         this.tone(523, 0.6, { type: 'sine', gain: 0.08 * v });
         this.tone(784, 0.7, { type: 'triangle', gain: 0.06 * v, delay: 0.06 });
         break;
+      case 'ping':
+        this.tone(988, 0.12, { type: 'sine', gain: 0.1 * v, slideTo: 1175 });
+        this.tone(1319, 0.16, { type: 'triangle', gain: 0.09 * v, delay: 0.08 });
+        break;
       case 'skill':
       default:
         this.tone(440, 0.18, { type: 'triangle', gain: 0.09 * v, slideTo: 880 });
@@ -493,6 +497,9 @@ export class AudioManager {
         case 'kill':
           this.play(event.firstBlood ? 'firstBlood' : 'death', 1);
           break;
+        case 'ping':
+          this.play('ping', 0.8);
+          break;
         case 'levelUp':
           this.play('levelUp', 0.8);
           break;
@@ -518,7 +525,16 @@ export class AudioManager {
           this.play(event.winner === 'blue' ? 'victory' : 'defeat', 1);
           break;
         case 'announcement':
-          if (event.kind === 'firstBlood' || event.kind === 'objective' || event.kind === 'boss' || event.kind === 'tower') this.play('announce', 0.7);
+          if (
+            event.kind === 'firstBlood' ||
+            event.kind === 'objective' ||
+            event.kind === 'boss' ||
+            event.kind === 'tower' ||
+            event.kind === 'multiKill' ||
+            event.kind === 'streak'
+          ) {
+            this.play('announce', event.kind === 'multiKill' ? 0.9 : 0.75);
+          }
           break;
         default:
           break;

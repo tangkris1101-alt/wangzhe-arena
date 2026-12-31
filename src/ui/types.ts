@@ -7,6 +7,7 @@ import type {
   MatchConfig,
   MatchSnapshot,
   MinimapUnit,
+  PingKind,
   Role,
   SimEvent,
   Team,
@@ -45,6 +46,16 @@ export interface KeyHints {
   pause: string;
   recenter: string;
   levelUp: string;
+  /** Key that requests a gather ping at the cursor. */
+  ping: string;
+}
+
+/** Aiming state pushed by the host while a skill key is held. */
+export interface SkillAimUiState {
+  slot: number;
+  key: string;
+  name: string;
+  color: string;
 }
 
 /** World-space viewport rectangle drawn on the minimap (optional). */
@@ -141,6 +152,8 @@ export interface UIOptions {
   onLevelUpSkill?: (slot: number) => void;
   /** HUD: recall button (B). */
   onRecall?: () => void;
+  /** HUD: tactical ping (minimap left/right click, G key, etc.). */
+  onPing?: (pos: { x: number; z: number }, kind: PingKind) => void;
   /** Hero select: selected hero changed (fire whenever the preview should switch hero). */
   onHeroPreviewChange?: (heroId: HeroId) => void;
   /** Fired after `showScreen` switches screen. */
@@ -179,6 +192,10 @@ export interface UIHost {
   /** Recompute the paused state and notify `onPauseChange` when it changed. */
   syncPause(): void;
   resolveTooltip(key: string): TooltipContent | null;
+  /** Show the aiming hint + highlight the held skill button (null clears). */
+  setAimState(state: SkillAimUiState | null): void;
+  /** Show/hide the hovered enemy info panel (null clears). */
+  setHoveredEnemy(id: number | null): void;
 }
 
 /** Public controller returned by `createUI`. */
@@ -211,6 +228,10 @@ export interface GameUI {
   closeModal(): void;
   openShop(open?: boolean): void;
   setPauseMenu(open: boolean): void;
+  /** Host-driven skill aiming feedback (null when no skill is held). */
+  setAimState(state: SkillAimUiState | null): void;
+  /** Host-driven enemy target panel; pass null when nothing is hovered. */
+  setHoveredEnemy(id: number | null): void;
   /** True while the simulation should be paused (shop / scoreboard / pause / modal open on the game screen). */
   isPaused(): boolean;
   /** True if any overlay or global modal is currently open. */

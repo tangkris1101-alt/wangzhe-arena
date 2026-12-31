@@ -493,6 +493,55 @@ describe('默认对局（玩家英雄由玩家控制）', () => {
     expect(countEvents(events, 'skillCast')).toBeGreaterThan(10);
     expect(sim.getHeroes().reduce((s, h) => s + h.cs, 0)).toBeGreaterThan(8);
   }, 60000);
+
+  it('附近的蓝方 Bot 会向玩家的进攻信号点靠拢（轻量、限时响应）', () => {
+    const seed = 42;
+    const sim = new MatchSimulation(makeConfig('normal', seed, true, 'houyi', 'adc'));
+    const ai = createAIController(sim, 'normal', { seed, controlPlayer: false });
+    const player = sim.getPlayer();
+    // Let the bots leave the fountain and start walking to their lanes.
+    for (let t = 0; t < 6 && sim.state.phase === 'playing'; t += DT) {
+      sim.step(DT);
+      ai.update(DT);
+      sim.drainEvents();
+    }
+    const blueBase = { x: -64, z: 64 };
+    const ally = ai.bots.find((b) => b.team === 'blue' && b.hero.alive && Math.hypot(b.hero.pos.x - blueBase.x, b.hero.pos.z - blueBase.z) > 10);
+    expect(ally).toBeDefined();
+    const bot = ally!;
+    // Pick a walkable off-lane point 8-16 units away from that bot.
+    let target: { x: number; z: number } | null = null;
+    for (const [dx, dz] of [
+      [10, 0],
+      [-10, 0],
+      [0, 10],
+      [0, -10],
+      [8, 8],
+      [-8, 8],
+      [8, -8],
+      [-8, -8],
+    ]) {
+      const candidate = sim.nav.nearestWalkable({ x: bot.hero.pos.x + dx, z: bot.hero.pos.z + dz }, 0.8);
+      const d = Math.hypot(candidate.x - bot.hero.pos.x, candidate.z - bot.hero.pos.z);
+      if (d >= 6 && d <= 18) {
+        target = candidate;
+        break;
+      }
+    }
+    expect(target).not.toBeNull();
+    const dest = target!;
+    const before = Math.hypot(bot.hero.pos.x - dest.x, bot.hero.pos.z - dest.z);
+    sim.ping(player.id, dest, 'attack');
+    expect(sim.getLastPing('blue')).toMatchObject({ heroId: player.id, kind: 'attack' });
+    for (let t = 0; t < 2.2 && sim.state.phase === 'playing'; t += DT) {
+      sim.step(DT);
+      ai.update(DT);
+      sim.drainEvents();
+    }
+    const after = Math.hypot(bot.hero.pos.x - dest.x, bot.hero.pos.z - dest.z);
+    expect(after).toBeLessThan(before - 1.5);
+    expect(ai.errors).toBe(0);
+  }, 30000);
 });
 
 // ---------------------------------------------------------------------------

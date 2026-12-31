@@ -299,7 +299,8 @@ function renderGuide(): string {
             <span class="guide-key">${kbd('鼠标')}<em>瞄准方向</em></span>
             <span class="guide-key">${kbd('左键')}<em>普攻（按住连击）</em></span>
             <span class="guide-key">${kbd('右键')}<em>点地移动 / 点敌攻击</em></span>
-            <span class="guide-key">${kbd('Q')}${kbd('E')}${kbd('R')}${kbd('F')}<em>释放技能</em></span>
+            <span class="guide-key">${kbd('Q')}${kbd('E')}${kbd('R')}${kbd('F')}<em>按住瞄准 · 松开施放（右键取消）</em></span>
+            <span class="guide-key">${kbd('G')}<em>请求集合（小地图左键进攻 / 右键撤退）</em></span>
             <span class="guide-key">${kbd('B')}<em>回城</em></span>
             <span class="guide-key">${kbd('P')}<em>商店 · 推荐出装 / 一键购买</em></span>
             <span class="guide-key">${kbd('Tab')}<em>计分板（按住）</em></span>

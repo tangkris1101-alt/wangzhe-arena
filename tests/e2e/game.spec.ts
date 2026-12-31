@@ -111,7 +111,10 @@ test('完整流程：菜单/图鉴/设置/选人/商店/暂停/计分板/战斗/
   expect(guideText).toContain('自动普攻');
   expect(guideText).toContain('推荐出装');
   expect(guideText).toContain('一键购买');
-  await expect(page.locator('.guide-key')).toHaveCount(11);
+  expect(guideText).toContain('按住瞄准');
+  expect(guideText).toContain('右键取消');
+  expect(guideText).toContain('请求集合');
+  await expect(page.locator('.guide-key')).toHaveCount(12);
   await expect(page.locator('.guide-card__glyph .gico')).toHaveCount(6);
   await expect(page.locator('.guide-goal__seal .seal--ico svg')).toHaveCount(1);
   await page.keyboard.press('Escape');
@@ -192,10 +195,37 @@ test('完整流程：菜单/图鉴/设置/选人/商店/暂停/计分板/战斗/
   await expect(page.locator('[data-hud="quick-buy"]')).toHaveClass(/is-ok/);
   await expect(page.locator('[data-hud-assist-name]')).not.toHaveText('—');
   await expect(page.locator('[data-hud-assist-cost]')).not.toHaveText('—');
+  await expect(page.locator('[data-hud-hints]')).toContainText('信号');
+  await expect(page.locator('[data-hud-aim]')).not.toHaveClass(/is-on/);
   await expect(page.locator('.hud-team__crest .gico')).toHaveCount(2);
   await expect(page.locator('.hud-infopill__glyph .gico')).toHaveCount(2);
   await expect(page.locator('.hc-ability__emblem .gico')).toHaveCount(5);
   await expectImagesLoaded(page, '.hc-avatar .ava__img');
+
+  // --- pings: minimap left/right click + G gather ping ----------------------
+  const minimapBox = await page.locator('[data-hud-minimap]').boundingBox();
+  expect(minimapBox).not.toBeNull();
+  const mm = minimapBox!;
+  await page.mouse.click(Math.round(mm.x + mm.width * 0.68), Math.round(mm.y + mm.height * 0.32));
+  await expect(page.locator('[data-hud-ping]')).toContainText('已发送信号：进攻');
+  const pingAttack = await page.evaluate(() => window.__HONOR_ARENA__!.getSim()!.getLastPing());
+  expect(pingAttack).toMatchObject({ heroId: playerId, team: 'blue', kind: 'attack' });
+  expect(Math.abs(pingAttack!.pos.x)).toBeGreaterThan(5);
+  await page.mouse.click(Math.round(mm.x + mm.width * 0.3), Math.round(mm.y + mm.height * 0.7), { button: 'right' });
+  await expect(page.locator('[data-hud-ping]')).toContainText('已发送信号：撤退');
+  const pingRetreat = await page.evaluate(() => window.__HONOR_ARENA__!.getSim()!.getLastPing());
+  expect(pingRetreat).toMatchObject({ heroId: playerId, team: 'blue', kind: 'retreat' });
+  await page.mouse.move(900, 420);
+  await page.keyboard.press('g');
+  await expect(page.locator('[data-hud-ping]')).toContainText('已发送信号：请求集合');
+  const pingGather = await page.evaluate(() => {
+    const api = window.__HONOR_ARENA__!;
+    const sim = api.getSim()!;
+    return { last: sim.getLastPing(), moveTarget: sim.getPlayer().moveTarget, commandAttack: sim.getPlayer().commandAttackTargetId };
+  });
+  expect(pingGather.last).toMatchObject({ heroId: playerId, team: 'blue', kind: 'onMyWay' });
+  expect(pingGather.moveTarget).toBeNull();
+  expect(pingGather.commandAttack).toBeNull();
 
   // --- shop: P opens, buys boots, P closes --------------------------------
   await page.keyboard.press('p');
@@ -356,34 +386,90 @@ test('完整流程：菜单/图鉴/设置/选人/商店/暂停/计分板/战斗/
   await page.evaluate(() => window.__HONOR_ARENA__!.debugAdvance(4.5));
   await page.waitForFunction(() => window.__HONOR_ARENA__!.getSim()!.getPlayer().recall.active === false);
 
-  // --- skill cast (Q) ------------------------------------------------------
+  // --- skill aim & cast (Q): hold shows preview, release casts --------------
   await page.evaluate(() => {
     const s = window.__HONOR_ARENA__!.getSim()!;
     const p = s.getPlayer();
     p.pos.x = 0;
     p.pos.z = 6;
     p.facing = 0;
+    s.stop(p.id);
     (s as unknown as { debugResetCooldowns?: (id: number) => void }).debugResetCooldowns?.(p.id);
   });
   await page.waitForTimeout(500);
-  await page.keyboard.press('q');
+  await page.mouse.move(900, 480);
+  await page.keyboard.down('q');
+  await expect(page.locator('.hc-skill[data-hud-skill="0"]')).toHaveClass(/is-aiming/);
+  await expect(page.locator('[data-hud-aim]')).toHaveClass(/is-on/);
+  await expect(page.locator('[data-hud-aim]')).toContainText('松开施放');
+  await expect(page.locator('[data-hud-aim]')).toContainText('右键取消');
+  const beforeRelease = await page.evaluate(() => {
+    const p = window.__HONOR_ARENA__!.getSim()!.getPlayer();
+    return { cd: p.skillCooldowns[0], mp: p.mp };
+  });
+  expect(beforeRelease.cd).toBe(0);
+  await page.screenshot({ path: 'test-results/aim.png' });
+  await page.keyboard.up('q');
   await page.waitForFunction(() => window.__HONOR_ARENA__!.getSim()!.getPlayer().skillCooldowns[0] > 0, null, { timeout: 10_000 });
+  await expect(page.locator('[data-hud-aim]')).not.toHaveClass(/is-on/);
+  const afterRelease = await page.evaluate(() => {
+    const p = window.__HONOR_ARENA__!.getSim()!.getPlayer();
+    return { mp: p.mp };
+  });
+  expect(afterRelease.mp).toBeLessThan(beforeRelease.mp);
+
+  // --- skill aim cancel: right click cancels without casting or moving -----
+  await page.evaluate(() => {
+    const s = window.__HONOR_ARENA__!.getSim()!;
+    s.stop(s.getPlayer().id);
+    s.debugResetCooldowns(s.getPlayer().id);
+  });
+  await page.waitForTimeout(300);
+  await page.mouse.move(860, 470);
+  await page.keyboard.down('e');
+  await expect(page.locator('.hc-skill[data-hud-skill="1"]')).toHaveClass(/is-aiming/);
+  await expect(page.locator('[data-hud-aim]')).toHaveClass(/is-on/);
+  await page.mouse.click(1000, 520, { button: 'right' });
+  await page.waitForTimeout(180);
+  await page.keyboard.up('e');
+  await page.waitForTimeout(280);
+  const cancelState = await page.evaluate(() => {
+    const p = window.__HONOR_ARENA__!.getSim()!.getPlayer();
+    return {
+      cd: p.skillCooldowns[1],
+      moveTarget: p.moveTarget,
+      movePath: p.movePath?.length ?? 0,
+      commandAttack: p.commandAttackTargetId,
+      aiming: document.querySelector('.hc-skill[data-hud-skill="1"]')?.classList.contains('is-aiming') ?? null,
+      hintOn: document.querySelector('[data-hud-aim]')?.classList.contains('is-on') ?? null,
+    };
+  });
+  expect(cancelState).toEqual({ cd: 0, moveTarget: null, movePath: 0, commandAttack: null, aiming: false, hintOn: false });
 
   // --- left-click basic attack on a nearby enemy hero ---------------------
   const enemyBefore = await page.evaluate(() => {
     const s = window.__HONOR_ARENA__!.getSim()!;
     const p = s.getPlayer();
     const enemy = s.state.heroes.find((h) => h.team === 'red' && h.alive)!;
+    s.stop(enemy.id);
     enemy.pos.x = p.pos.x + 2.2;
     enemy.pos.z = p.pos.z;
+    enemy.prevPos.x = enemy.pos.x;
+    enemy.prevPos.z = enemy.pos.z;
+    s.applyStatus(enemy, { kind: 'stun', duration: 8, sourceId: null });
     (s as unknown as { debugResetCooldowns?: (id: number) => void }).debugResetCooldowns?.(enemy.id);
-    return { id: enemy.id, hp: enemy.hp };
+    return { id: enemy.id, hp: enemy.hp, name: enemy.name };
   });
   await page.waitForTimeout(450);
   const enemyScreen = await page.evaluate((id) => {
     const e = window.__HONOR_ARENA__!.getSim()!.getEntity(id)!;
     return window.__HONOR_ARENA__!.getRenderer()!.projectToScreen(e.pos, 1.5);
   }, enemyBefore.id);
+  await page.mouse.move(Math.round(enemyScreen.x), Math.round(enemyScreen.y));
+  await expect(page.locator('[data-hud-target]')).toHaveClass(/is-on/, { timeout: 10_000 });
+  await expect(page.locator('[data-hud-target]')).toContainText(enemyBefore.name);
+  await expect(page.locator('[data-hud-target]')).toContainText('KDA');
+  await page.screenshot({ path: 'test-results/target-panel.png' });
   await page.mouse.click(Math.round(enemyScreen.x), Math.round(enemyScreen.y));
   await page.waitForFunction(
     ({ id, hp }) => {
@@ -393,6 +479,8 @@ test('完整流程：菜单/图鉴/设置/选人/商店/暂停/计分板/战斗/
     enemyBefore,
     { timeout: 10_000 },
   );
+  await page.mouse.move(500, 360);
+  await expect(page.locator('[data-hud-target]')).not.toHaveClass(/is-on/, { timeout: 10_000 });
   await page.screenshot({ path: 'test-results/gameplay.png' });
 
   // --- auto-attack toggle: HUD switch drives the sim; idle attacks hit only in range ---
@@ -537,12 +625,15 @@ test('胜利结算、再来一局与暂停返回大厅', async ({ page }) => {
   expect(secondMatch.stageActive).toBe(true);
   // A rematch starts clean: the build is empty and auto-buy is off again.
   const rematch = await page.evaluate(() => {
-    const p = window.__HONOR_ARENA__!.getSim()!.getPlayer();
-    return { items: p.items.filter(Boolean), autoAttack: p.autoAttack, autoBuy: p.autoBuy };
+    const sim = window.__HONOR_ARENA__!.getSim()!;
+    const p = sim.getPlayer();
+    return { items: p.items.filter(Boolean), autoAttack: p.autoAttack, autoBuy: p.autoBuy, lastPing: sim.getLastPing() };
   });
-  expect(rematch).toEqual({ items: [], autoAttack: true, autoBuy: false });
+  expect(rematch).toEqual({ items: [], autoAttack: true, autoBuy: false, lastPing: null });
   await expect(page.locator('[data-hud-assist-progress]')).toHaveText('0/6');
   await expect(page.locator('[data-hud="toggle-auto-attack"]')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('[data-hud-target]')).not.toHaveClass(/is-on/);
+  await expect(page.locator('[data-hud-aim]')).not.toHaveClass(/is-on/);
 
   expect(pageErrors, pageErrors.join('\n')).toEqual([]);
 });

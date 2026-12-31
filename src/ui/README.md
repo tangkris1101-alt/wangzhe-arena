@@ -4,7 +4,7 @@
 
 - **主菜单**：书法鎏金标题「王者峡谷 · 重燃」、英文副标、开始对局 / 英雄图鉴 / 玩法说明 / 设置、版本号与非官方声明；根节点透明叠层，可直接压在宿主全屏 3D 展示场景之上；金青粒子、祥云 / 海水纹 / 巨幅「燃」字水印。
 - **英雄选择**（`.screen-hero-select`）：10 位英雄卡片（3D 模型渲染头像 / 名称 / 称号 / 定位 / 难度点）、3D 预览容器、属性条、被动 + Q/E/R/F 技能图标（悬停预览、点击固定）、推荐出装（6 件，带 1–6 顺序编号，图标 + 悬停详情）、推荐铭文、对局要诀轮换、分路 5 选（图标）、铭文 5 选（菱形徽章）、难度 3 选、`buildLineup` 实时阵容（我方 / 敌方 5v5，可「换一批」）、开始对局；展示区带英雄徽章水印。
-- **对局 HUD**（`.screen-game`）：顶栏队伍盾徽、比分 / 时间 / 双方经济、史诗资源倒计时、兵线 & 防御塔图标胶囊、击杀 / 推塔 / 史诗事件播报流（英雄头像 / 塔 / 兵 / Boss 图标）、中央公告横幅（首杀 / 推塔 / 暴君 / 主宰 / 胜利等，多公告排队）、左下角 Canvas 小地图（英雄头像标记）、底部英雄面板（头像 / 等级 / 血蓝盾经验 / 图标化增益 / KDA / 补刀 / **Q/E/R/F** 技能图标、冷却与蓝耗与升级提示 / 普攻就绪环 / 6 格图标装备 / 金币 / 商店 / 回城）、**控制台右上方辅助条（自动普攻开关 + 推荐装快捷购买）**、低血量红边、阵亡遮罩与复活倒计时、回城进度条、伤害飘字容器、技能 / 装备 / 增益 / 经济 tooltip（含自动普攻 / 快捷购买 / 自动购买）、操作提示。
+- **对局 HUD**（`.screen-game`）：顶栏队伍盾徽、比分 / 时间 / 双方经济、史诗资源倒计时、兵线 & 防御塔图标胶囊、击杀 / 多杀 / 连杀 / 推塔 / 史诗事件播报流（英雄头像 / 塔 / 兵 / Boss 图标）、中央公告横幅（首杀 / 多杀 / 连杀 / 推塔 / 暴君 / 主宰 / 胜利等，多公告排队）、左下角 Canvas 小地图（英雄头像标记 + 信号标记）、底部英雄面板（头像 / 等级 / 血蓝盾经验 / 图标化增益 / KDA / 补刀 / **Q/E/R/F** 技能图标、冷却与蓝耗与升级提示与瞄准高亮 / 普攻就绪环 / 6 格图标装备 / 金币 / 商店 / 回城）、**控制台右上方辅助条（自动普攻开关 + 推荐装快捷购买）**、**控制台上方瞄准提示条（`.hud-aim`）**、**悬停敌方目标面板（`.hud-target`）**、低血量红边、阵亡遮罩与复活倒计时、回城进度条、伤害飘字容器（含补刀金币飘字）、技能 / 装备 / 增益 / 经济 tooltip（含自动普攻 / 快捷购买 / 自动购买）、操作提示（含 `G 信号`）。
 - **对局内浮层**：Tab 按住计分板、P 商店（左：24 件装备分类 / 价格 / 属性 / 被动 / 购买 / 出售，金币不足 / 已拥有 / 装备栏已满三态；右：**推荐出装 6 步顺序 + 一键购买下一件 + 自动购买胶囊开关 + 已购装备/出售**）、Esc 暂停菜单（继续 / 设置 / 投降二次确认 / 返回大厅二次确认）。
 - **结算界面**（`.screen-postgame`）：胜利 / 失败主题、MVP（公式公开，可被 `meta.mvpId` 覆盖）、双方 10 人数据表（KDA / 补刀 / 经济 / 输出 / 承伤 / 治疗 / 装备 + 数据条）、再来一局 / 返回大厅。
 - **全局弹窗**：设置（主音量 / 音乐 / 音效、画质 low/medium/high、镜头震动、**自动普通攻击 / 自动购买推荐装**、自动升级、伤害数字、显示帧率、难度；localStorage 持久化）、英雄图鉴（10 位英雄完整技能 / 推荐出装（1–6 顺序）/ 铭文 / 要点）、玩法说明（规则 + 键位 + 难度 + 自动普攻/推荐出装说明）。
@@ -105,6 +105,9 @@ const ui = createUI({
     sim.startRecall(sim.state.playerEntityId);
     ui.updateHud(sim.getSnapshot());
   },
+  onPing(pos, kind) {          // 小地图左键(attack)/右键(retreat) 与 G(onMyWay) 信号
+    sim.ping(sim.state.playerEntityId, pos, kind);
+  },
   onSettingsChange(settings) { applyAudioAndQuality(settings); sim.setAutoAttack(player.id, settings.autoAttack); sim.setAutoBuy(player.id, settings.autoBuy); },
   onHeroPreviewChange(heroId) { showcase.mountOrSwitch(heroId); },
   onScreenChange(screen) { showcase.setMode(screen); }, // 可选
@@ -132,7 +135,7 @@ function frame(dt: number) {
 
 **关键约定**
 
-- UI 只负责界面，不移动、不施法、不代打。技能图标点击 = 有技能点时升级（`onLevelUpSkill`）；无技能点时只给出冷却 / 蓝量 / 提示反馈，不触发施法。
+- UI 只负责界面，不移动、不施法、不代打。技能图标点击 = 有技能点时升级（`onLevelUpSkill`）；无技能点时只给出冷却 / 蓝量 / 提示反馈，不触发施法。按住技能键的瞄准/施放与右键取消由主程序输入循环处理，UI 通过 `setAimState()` 显示提示与高亮；小地图点击通过 `onPing` 回调交给宿主发信号；悬停目标通过 `setHoveredEnemy()` 驱动目标面板。
 - UI 只监听并使用 **P**（商店）、**Tab**（按住计分板）、**Esc**（关闭 / 暂停）三个按键；移动、瞄准、普攻、技能 Q/E/R/F、B 回城、空格回中、Ctrl+Q/E/R/F 升级均由主程序处理。**主程序不要重复处理 P / Tab / Esc**。
 - 商店 / 计分板 / 暂停 / 图鉴 / 设置等打开时模拟必须暂停；请以 `ui.isPaused()` 为唯一事实来源（或在 `onPauseChange` 里记录）。打开商店后主循环暂停，因此购买 / 出售 / 升级回调之后请**主动调用 `ui.updateHud(sim.getSnapshot())`**，否则 UI 不会看到状态变化。**自动购买**发生在模拟层 `tick()`（`Hero.autoBuy`），不是 UI 回调；UI 只负责显示下一件与开关，主程序须在 `onSettingsChange`/开局时把 `autoAttack`、`autoBuy` 同步到模拟层。
 - `handleEvents` 在 `screen !== 'game'` 时会被忽略（避免残留 toast）；可随时安全传入 `[]`。
@@ -165,12 +168,13 @@ function frame(dt: number) {
 | `onSellItem` | `(slot: number) => void` | 商店出售（0-5 槽位） |
 | `onLevelUpSkill` | `(slot: number) => void` | HUD 技能升级（0-3 槽位，Q/E/R/F） |
 | `onRecall` | `() => void` | 点击 HUD「回城」按钮；不提供时按钮自动隐藏（B 键仍由主程序处理） |
+| `onPing` | `(pos: {x,z}, kind: PingKind) => void` | 小地图左键（attack）/右键（retreat）信号；不提供时提示“未接入信号回调” |
 | `onHeroPreviewChange` | `(heroId: HeroId) => void` | 进入选人页 / 切换英雄时触发；请据此在预览容器里切换 / 挂载 3D 模型 |
 | `onScreenChange` | `(screen) => void` | 屏幕切换后触发 |
 | `onModalChange` | `(modal: 'settings' \| 'codex' \| 'guide' \| null) => void` | 全局弹窗开 / 关 |
 | `onUiSound` | `(name: 'click' \| 'confirm' \| 'cancel' \| 'open' \| 'error' \| 'hover') => void` | 可选 UI 反馈音钩子 |
 
-默认 `keyHints`：`{ move: 'WASD', aim: '鼠标', attack: '左键', moveClick: '右键', skill: 'Q/E/R/F', recall: 'B', shop: 'P', scoreboard: 'Tab', pause: 'Esc', recenter: '空格', levelUp: 'Ctrl+Q/E/R/F' }`（`DEFAULT_KEY_HINTS` 可 import）。
+默认 `keyHints`：`{ move: 'WASD', aim: '鼠标', attack: '左键', moveClick: '右键', skill: 'Q/E/R/F', recall: 'B', shop: 'P', scoreboard: 'Tab', pause: 'Esc', recenter: '空格', levelUp: 'Ctrl+Q/E/R/F', ping: 'G' }`（`DEFAULT_KEY_HINTS` 可 import）。
 
 #### `GameUI` 实例成员
 
@@ -192,6 +196,8 @@ function frame(dt: number) {
 | `setHeroPreviewHost` | `(el: HTMLElement \| null) => void` | 动态替换 3D 预览容器；`null` 恢复内置 `#hero-preview-host`，并把外部容器归还到原父节点 |
 | `openModal` / `closeModal` | `(name: 'settings' \| 'codex' \| 'guide') => void` / `() => void` | 程序化开 / 关全局弹窗（对局中打开会计入暂停态） |
 | `openShop` / `setPauseMenu` | `(open?: boolean) => void` / `(open: boolean) => void` | 程序化开关商店 / 暂停菜单（同样计入暂停态） |
+| `setAimState` | `(state: SkillAimUiState \| null) => void` | 宿主在按住/切换/结束技能瞄准时调用；`{ slot, key, name, color }` 驱动 `.hud-aim` 提示与技能 `.is-aiming` 高亮；`null` 清除 |
+| `setHoveredEnemy` | `(id: number \| null) => void` | 宿主在悬停敌方英雄变化时调用；HUD 用快照渲染 `[data-hud-target]`，目标阵亡/移开/暂停时隐藏 |
 | `isPaused` | `() => boolean` | `screen==='game' && (商店打开 \|\| 计分板按住 \|\| 暂停菜单打开 \|\| 全局弹窗打开)` |
 | `isModalOpen` | `() => boolean` | 任意全局弹窗或 HUD 浮层（商店 / 计分板 / 暂停）处于打开状态 |
 | `showToast` | `(text, tone?: 'info' \| 'gold' \| 'success' \| 'danger') => void` | 顶部居中提示条 |
@@ -213,11 +219,12 @@ function frame(dt: number) {
 
 | 事件 | UI 行为 |
 | --- | --- |
-| `kill` | 右上播报流（击杀者 / 受害者 / 连杀或「第一滴血」标签）；`firstBlood && !有 firstBlood 类 announcement` 时补发「第一滴血」中央横幅 |
+| `kill` | 右上播报流（击杀者 / 受害者 / 多杀或连杀称号 / 「第一滴血」标签）；`firstBlood && !有 firstBlood 类 announcement` 时补发「第一滴血」中央横幅 |
 | `towerDestroyed` | 播报「红方中路外塔 被摧毁」；无 `tower/objective/boss` 类 announcement 时补发中央横幅 |
 | `crystalDestroyed` | 播报 + 补发横幅（胜利 / 告急色调） |
 | `monsterKilled`（tyrant / overlord） | 播报 + 补发「暴君 / 主宰 已被击败」横幅；小蓝 / 红 Buff 击杀仅忽略（不刷屏） |
-| `announcement` | 直接进入中央横幅队列（`text` 主标题，`subtext` 副标题）；`kind` → kicker（FIRST BLOOD / VICTORY / DEFEAT / EPIC MONSTER / TOWER / WAVE / KILL / NOTICE）与配色：`firstBlood` 金、`boss/objective` 金、`victory` 金（`team` 非我方则转败北色）、`defeat` 绯红、`tower/kill/info` 按 `team` 敌我着色、`wave` 冷灰蓝 |
+| `announcement` | 直接进入中央横幅队列（`text` 主标题，`subtext` 副标题）；`kind` → kicker（FIRST BLOOD / MULTI KILL / KILLING SPREE / VICTORY / DEFEAT / EPIC MONSTER / TOWER / WAVE / KILL / NOTICE）与配色：`firstBlood` 金、`boss/objective` 金、`victory` 金（`team` 非我方则转败北色）、`defeat` 绯红、`tower/kill/multiKill/streak/info` 按 `team` 敌我着色、`wave` 冷灰蓝；`multiKill` 停留 2800ms、`streak` 2500ms |
+| `ping` | `minimap.addPing()` 显示 2.6s 信号标记，`hud-ping` 短提示“已发送信号：进攻/撤退/请求集合/请求支援”（非玩家则“队友信号”）；世界 VFX/音效由主程序渲染器与音频消费 |
 | `surrender` | 播报「X 方发起投降」 |
 | `skillFail`（施法者为玩家） | 技能栏上方短提示：冷却中 / 法力不足 / 被控制 / 被沉默 / 层数不足 / 距离过远… |
 | `itemBought` / `itemSold`（玩家） | 顶部 toast「已购买…」「已出售… +N 金币」 |
@@ -285,6 +292,14 @@ isPaused() === (screen === 'game') && (商店打开 || 计分板按住 || 暂停
 - **开关与快照**：`GameSettings.autoAttack`（默认 `true`）、`autoBuy`（默认 `false`）由 `storage.ts` 白名单持久化；设置弹窗、商店胶囊与 HUD 按钮都走 `host.patchSettings`；`HeroSnapshot.autoAttack/autoBuy` 反映模拟层真实状态。`MatchConfig.autoAttack/autoBuy` 由 `heroSelect.getConfig()` 带入开局；`main.ts` 在 `startMatch`/`applySettings` 中调用 `setAutoAttack`/`setAutoBuy`。
 - **Tooltip**：`resolveTooltip('auto-attack')`、`'quick-buy'`、`'auto-buy'` 分别解释自动普攻规则、下一件/缺额与自动购买行为；`'attack'` tooltip 也提示自动普攻。
 - **不打断输入**：辅助条位于控制台之上、不在 `.hc-economy` 内新增按钮；1280×720 下不与操作提示、小地图、回城条重叠；按钮点击不会向 3D 画布透传。
+
+### 3.9 瞄准、信号与目标面板（v1.3.0）
+
+- **瞄准提示**：主程序 `GameUI.setAimState({ slot, key, name, color } | null)` → HUD 在控制台上方显示 `.hud-aim`（“`Q` 灵魂冲击 — 松开施放 · 右键取消”，`--ac` 取技能色），并给 `.hc-skill[data-hud-skill]` 加 `.is-aiming`。`onShow`/`onHide`/`applyHeroStatic`/切换英雄会清空。DOM 钩子：`[data-hud-aim]`、`.hc-skill.is-aiming`。3D 射程/落点/方向预览由主程序调用 `GameRenderer.setSkillPreview()`，不属 UI 层。
+- **小地图信号**：`MinimapRenderer.clientToWorld(clientX, clientY)` 把点击反算为世界坐标；`addPing({x,z,kind})` 保留最多 8 条、2.6s 生命周期，绘制进攻（橙红十字准星）/撤退（青色双下箭头）/集合（金色菱形）/支援（绿色感叹号）标记；`clearPings()` 在 `onShow`/`onHide` 调用。`hud.ts` 在 minimap canvas 上监听 `click`（`onPing(pos,'attack')`）与 `contextmenu`（`preventDefault()` + `onPing(pos,'retreat')`），仅在 HUD 可见且无浮层时生效；`destroy()` 移除监听。
+- **目标面板**：`GameUI.setHoveredEnemy(id)` → `HudScreen.setHoveredEnemy()` 保存 id；每次 `apply(snapshot)` 调 `updateTargetPanel()`：仅当 id 对应存活敌方英雄时渲染头像、名称、等级、定位、血蓝条（含护盾值）、KDA、补刀与 6 格装备，否则隐藏（`aria-hidden=true`）。内容用 `cache` 的 `target-panel` key 增量更新；`.hud-target` 为 `pointer-events:none`，位于左上信息胶囊下方；1280/1440/1920 分别 top 78/86/96px。`onShow`/`onHide` 清理。
+- **操作提示/指南**：`KeyHints.ping` 默认 `'G'`，`renderHints()` 增加“G 信号”；玩法说明操作行 Q/E/R/F 改为“按住瞄准 · 松开施放（右键取消）”，新增 G 行与 12 个键位；小地图 `aria-label` 更新为“峡谷小地图（左键进攻 / 右键撤退）”。
+- **性能**：`setAimState` 只在主程序进入/切换/结束瞄准时调用；目标面板只在悬停 id 变化或 12.5Hz 快照内容变化时更新；小地图信号在既有 ~20fps Canvas 循环中绘制，最多 8 条。
 
 ---
 
@@ -363,3 +378,4 @@ URL 参数：
 11. **已知演示数据偏差**：`demo.ts` 为纯前端假数据，仅用于预览与测试，数值不代表真实模拟平衡；`hero-preview-host` 在 demo 中为空（展示内置全息占位）。
 12. **图标许可**：115 个界面图标不是项目原创，而是 Game Icons（CC BY 3.0，8 位作者，Zeromancer 部分 CC0）；再分发/修改时须保留 [icon-credits.md](../../docs/icon-credits.md) 与 [THIRD_PARTY_NOTICES.md](../../THIRD_PARTY_NOTICES.md) 的署名和许可链接。图片只从 `src/assets/heroes/` 静态导入，不请求外链；`minimap.ts` 采用 `new Image()` 预加载同一批资源。
 13. **头像来源**：`src/assets/heroes/*.webp` 由本项目 3D 模型渲染，不含官方立绘/第三方人物素材；小地图 26px 尺寸下主要靠轮廓和队伍色环辨认，奖杯/皇冠等独立徽章不替代头像。头像重拍后需复核 `artifacts/hero-portraits-contact.png`，并跑一次 E2E 的图片加载断言。
+14. **v1.3 交互边界**：技能指示器由主程序按 `SkillDef` 生成，UI 只负责 HUD 提示/高亮；`onPing` 未提供时小地图点击只提示不报错；目标面板仅针对敌方英雄、仅悬停时显示；`setAimState`/`setHoveredEnemy` 需宿主主动调用，UI 不会自行施法或发信号。

@@ -6,6 +6,7 @@ import { resolveInitialSettings } from './ui/storage';
 import { MatchSimulation } from './game/sim';
 import { createAIController, type AIControllerHandle } from './game/sim/ai';
 import type {
+  Hero,
   HeroId,
   MatchConfig,
   MatchSnapshot,
@@ -17,8 +18,9 @@ import { GameRenderer } from './game/render/renderer';
 import { ShowcaseRenderer } from './game/render/showcase';
 import { InputManager } from './game/input';
 import { AudioManager } from './game/audio';
-import { DEFAULT_SETTINGS, QUALITY_PRESETS, type GameSettings, type QualityLevel } from './game/data/constants';
+import { DEFAULT_SETTINGS, FLOATING_GOLD_REASONS, QUALITY_PRESETS, type GameSettings, type QualityLevel } from './game/data/constants';
 import { getHeroDef } from './game/data/heroes';
+import { buildSkillAimPreview } from './game/data/aim';
 import { formatTime } from './game/sim/math';
 
 const FIXED_DT = 1 / 30;
@@ -101,6 +103,8 @@ class HonorArenaApp {
   private postgameShown = false;
   private inputEnabled = false;
   private lastMoveActive = false;
+  private aimSlot: number | null = null;
+  private lastHoverId: number | null = null;
   private disposed = false;
   private pendingScreen: ScreenName | null = null;
   private loopStats = { frames: 0, pausedFrames: 0, steps: 0, dtSum: 0, lastDt: 0, accumulator: 0 };
@@ -171,6 +175,12 @@ class HonorArenaApp {
       onSellItem: (slot) => this.sellItem(slot),
       onLevelUpSkill: (slot) => this.levelUpSkill(slot),
       onRecall: () => this.toggleRecall(),
+      onPing: (pos, kind) => {
+        const sim = this.sim;
+        if (!sim) return;
+        const player = sim.getPlayer();
+        if (player) sim.ping(player.id, pos, kind);
+      },
       onHeroPreviewChange: (heroId) => this.handleHeroPreviewChange(heroId),
       onScreenChange: (screen) => {
         if (!this.ui) {
@@ -296,6 +306,10 @@ class HonorArenaApp {
 
   private handleScreenChange(screen: ScreenName): void {
     this.screen = screen;
+    if (screen !== 'game') {
+      this.clearAim();
+      this.setHoveredEnemy(null);
+    }
     if (this.gameStage && screen !== 'game') this.gameStage.classList.remove('is-active');
     if (this.menuStage) this.menuStage.style.display = screen === 'menu' ? 'block' : 'none';
     if (screen === 'menu') {
@@ -342,6 +356,8 @@ class HonorArenaApp {
     if (this.matchStarting) return;
     this.matchStarting = true;
     const token = ++this.matchLoadToken;
+    this.clearAim();
+    this.setHoveredEnemy(null);
     try {
       this.audio.unlock();
       this.showMatchLoading('正在进入王者峡谷', '整理战场…', 8);
@@ -671,6 +687,8 @@ class HonorArenaApp {
         this.lastMoveActive = false;
         this.gameRenderer?.setAimIndicator(null);
         this.gameRenderer?.setHoveredEntity(null);
+        this.clearAim();
+        this.setHoveredEnemy(null);
       }
     }
     if (this.ui.getScreen() === 'game') {
@@ -770,6 +788,8 @@ class HonorArenaApp {
     }
     if (!paused) {
       this.processInput();
+      // Drop any unconsumed one-frame presses (e.g. keys pressed while dead).
+      this.input.endFrame();
       this.accumulator += Math.min(rawDt, 0.75);
       let steps = 0;
       while (this.accumulator >= FIXED_DT && steps < MAX_CATCHUP_STEPS && this.sim.state.phase === 'playing') {
@@ -784,6 +804,7 @@ class HonorArenaApp {
       this.flushEvents();
       if (this.sim.state.phase === 'ended') this.queueMatchEnd();
     } else {
+      this.clearAim();
       this.flushEvents();
     }
     if (this.matchEnded && !this.postgameShown && !paused) {
@@ -802,6 +823,59 @@ class HonorArenaApp {
     }
   };
 
+  private clearAim(): void {
+    if (this.aimSlot == null) return;
+    this.aimSlot = null;
+    this.gameRenderer?.setSkillPreview(null);
+    this.ui?.setAimState(null);
+  }
+
+  private setHoveredEnemy(id: number | null): void {
+    if (this.lastHoverId === id) return;
+    this.lastHoverId = id;
+    this.ui?.setHoveredEnemy(id);
+  }
+
+  /** Cheap pre-check so blocked skills give their real failure feedback immediately. */
+  private canBeginAim(player: Hero, slot: number): boolean {
+    const def = getHeroDef(player.heroId)?.skills[slot];
+    if (!def || !player.alive) return false;
+    if (player.channel || player.dash) return false;
+    if (player.skillLevels[slot] <= 0 || player.skillCooldowns[slot] > 0.001) return false;
+    if (def.requiresStacks && player.passiveStacks < def.requiresStacks) return false;
+    const lvl = Math.min(player.skillLevels[slot], def.manaCost.length);
+    const cost = def.manaCost[Math.max(0, lvl - 1)] ?? 0;
+    if (player.mp + 1e-6 < cost) return false;
+    return !player.statuses.some(
+      (s) => s.kind === 'stun' || s.kind === 'knockup' || s.kind === 'charm' || s.kind === 'taunt' || s.kind === 'silence',
+    );
+  }
+
+  private castSkillSlot(slot: number, aim: { x: number; z: number }, hoverId: number | null, player: Hero): void {
+    const sim = this.sim;
+    if (!sim) return;
+    const ok = sim.castSkill(player.id, slot, aim, hoverId);
+    if (!ok) this.audio.play('error');
+    this.flushEvents();
+    this.refreshHud();
+  }
+
+  private handleSkillPress(slot: number, aim: { x: number; z: number }, hoverId: number | null, player: Hero): void {
+    const sim = this.sim;
+    if (!sim) return;
+    const def = getHeroDef(player.heroId)?.skills[slot];
+    if (!def) return;
+    // Self skills cast on press; blocked skills run the real castSkill path so
+    // the player gets the usual skillFail feedback instead of an aim ring.
+    if (def.targeting === 'self' || !this.canBeginAim(player, slot)) {
+      this.castSkillSlot(slot, aim, hoverId, player);
+      return;
+    }
+    this.aimSlot = slot;
+    this.gameRenderer?.setSkillPreview(buildSkillAimPreview(def, player.pos, aim));
+    this.ui?.setAimState({ slot, key: def.key, name: def.name, color: def.color });
+  }
+
   private processInput(): void {
     const sim = this.sim;
     const renderer = this.gameRenderer;
@@ -813,20 +887,31 @@ class HonorArenaApp {
     const aim = renderer.screenToWorld(mouse.x, mouse.y);
 
     if (sim.state.phase !== 'playing') {
+      this.clearAim();
       renderer.setAimIndicator(null);
       renderer.setHoveredEntity(null);
+      this.setHoveredEnemy(null);
       return;
     }
 
     const hoverId = renderer.pickEnemyAt(mouse.x, mouse.y, sim, player.team as Team);
     renderer.setAimIndicator(aim);
     renderer.setHoveredEntity(hoverId);
+    this.setHoveredEnemy(hoverId);
 
     const wheel = input.consumeWheel();
     if (wheel) renderer.cameraController.zoomBy(wheel * 0.0007);
     if (input.consumeKey('Space')) renderer.cameraController.snapTo(player.pos);
 
+    // Tactical gather ping at the cursor (allowed while dead / in fountain).
+    if (input.consumeKey('KeyG')) {
+      sim.ping(player.id, aim, 'onMyWay');
+      this.flushEvents();
+      this.refreshHud();
+    }
+
     if (!player.alive) {
+      this.clearAim();
       if (this.lastMoveActive) {
         sim.setMoveDirection(player.id, null);
         this.lastMoveActive = false;
@@ -844,36 +929,62 @@ class HonorArenaApp {
       this.lastMoveActive = false;
     }
 
+    const pressedSlot = input.consumeSkillPress();
+    const releasedSlot = input.consumeSkillRelease();
+    const rightPressed = input.consumeMousePressed(2);
+
+    // Skills: Q/E/R/F or 1/2/3/4; Ctrl+key levels the skill manually.
+    if (pressedSlot !== null && input.isCtrlDown()) {
+      this.clearAim();
+      if (!sim.levelUpSkill(player.id, pressedSlot)) this.audio.play('error');
+      this.flushEvents();
+      this.refreshHud();
+    } else if (pressedSlot !== null) {
+      this.clearAim();
+      this.handleSkillPress(pressedSlot, aim, hoverId, player);
+    }
+
+    // Held skill: preview follows the cursor; release casts; right click cancels.
+    let rightConsumedByAim = false;
+    if (this.aimSlot != null) {
+      const slot = this.aimSlot;
+      if (rightPressed) {
+        this.clearAim();
+        rightConsumedByAim = true;
+      } else {
+        const def = getHeroDef(player.heroId)?.skills[slot];
+        if (!def) {
+          this.clearAim();
+        } else if (releasedSlot === slot || !input.isSkillDown(slot)) {
+          this.castSkillSlot(slot, aim, hoverId, player);
+          this.clearAim();
+        } else {
+          renderer.setSkillPreview(buildSkillAimPreview(def, player.pos, aim));
+        }
+      }
+    }
+
     // Basic attack: left click on enemy or nearest enemy in range; hold to repeat.
-    if (input.consumeMousePressed(0)) {
-      sim.basicAttack(player.id, hoverId);
-    } else if (input.isMouseDown(0) && player.attackCooldown <= 0) {
-      sim.basicAttack(player.id, hoverId);
+    // Left clicks are ignored while aiming a skill to avoid accidental attacks.
+    if (this.aimSlot == null) {
+      if (input.consumeMousePressed(0)) {
+        sim.basicAttack(player.id, hoverId);
+      } else if (input.isMouseDown(0) && player.attackCooldown <= 0) {
+        sim.basicAttack(player.id, hoverId);
+      }
     }
 
     // Right click: attack enemy under cursor, otherwise move to ground point.
-    if (input.consumeMousePressed(2)) {
+    if (rightPressed && !rightConsumedByAim && this.aimSlot == null) {
       if (hoverId) sim.commandAttack(player.id, hoverId);
       else sim.commandMove(player.id, aim);
     }
 
     // Recall (B).
     if (input.consumeKey('KeyB')) {
+      this.clearAim();
       if (player.recall.active) sim.cancelRecall(player.id);
       else sim.startRecall(player.id);
-      this.refreshHud();
-    }
-
-    // Skills: Q/E/R/F or 1/2/3/4; Ctrl+key levels the skill manually.
-    const slot = input.consumeSkillSlot();
-    if (slot !== null) {
-      if (input.isCtrlDown()) {
-        if (!sim.levelUpSkill(player.id, slot)) this.audio.play('error');
-      } else {
-        const ok = sim.castSkill(player.id, slot, aim, hoverId);
-        if (!ok) this.audio.play('error');
-      }
-      this.flushEvents();
       this.refreshHud();
     }
   }
@@ -926,7 +1037,12 @@ class HonorArenaApp {
         if (p.visible) {
           this.ui.spawnDamageNumber(p.x + (Math.random() - 0.5) * 24, p.y - 14, `+${Math.round(event.amount)} 护盾`, 'shield');
         }
-      } else if (event.type === 'gold' && event.heroId === playerId && event.amount >= 50) {
+      } else if (
+        event.type === 'gold' &&
+        event.heroId === playerId &&
+        event.amount > 0 &&
+        FLOATING_GOLD_REASONS.includes(event.reason)
+      ) {
         const recipient = sim.getEntity(event.heroId);
         const p = renderer.projectToScreen(recipient?.pos ?? sim.getPlayer().pos, 2.6);
         if (p.visible) this.ui.spawnDamageNumber(p.x + 16, p.y - 18, `+${Math.round(event.amount)} 金币`, 'gold');

@@ -2,7 +2,8 @@ import { MATCH, ROLE_INFO, TEAM_LABEL } from '../game/data/constants';
 import { recommendedBuildState } from '../game/data/build';
 import { HEROES } from '../game/data/heroes';
 import { ITEMS, getItemSellValue } from '../game/data/items';
-import type { HeroDef, HeroId, HeroSnapshot, ItemId, MatchSnapshot, MinimapUnit, SimEvent, Team } from '../game/sim/types';
+import { multiKillTitle, streakTitleFor } from '../game/data/titles';
+import type { HeroDef, HeroId, HeroSnapshot, ItemId, MatchSnapshot, MinimapUnit, PingKind, SimEvent, Team } from '../game/sim/types';
 import {
   ICONS,
   SKILL_KEYS,
@@ -29,7 +30,7 @@ import { ShopPanel } from './hudShop';
 import { Scoreboard } from './hudScoreboard';
 import { PauseMenu } from './hudPause';
 import { buildItemTooltip } from './tooltips';
-import type { DamageNumberKind, KeyHints, MinimapData, TooltipContent, UIHost } from './types';
+import type { DamageNumberKind, KeyHints, MinimapData, SkillAimUiState, TooltipContent, UIHost } from './types';
 
 type BannerTone = 'gold' | 'ally' | 'enemy' | 'victory' | 'defeat' | 'info';
 type PingTone = 'info' | 'gold' | 'warn' | 'danger';
@@ -71,6 +72,7 @@ export const DEFAULT_KEY_HINTS: KeyHints = {
   pause: 'Esc',
   recenter: '空格',
   levelUp: 'Ctrl+Q/E/R/F',
+  ping: 'G',
 };
 
 const SKILL_FAIL_TEXT: Record<string, string> = {
@@ -83,6 +85,13 @@ const SKILL_FAIL_TEXT: Record<string, string> = {
   range: '距离过远',
   invalid: '当前无法施放',
   channel: '正在引导其他技能',
+};
+
+const PING_LABELS: Record<PingKind, string> = {
+  attack: '进攻',
+  retreat: '撤退',
+  help: '请求支援',
+  onMyWay: '请求集合',
 };
 
 const BUFF_META: Record<string, { icon: GameIconId; color: string }> = {
@@ -302,6 +311,11 @@ export class HudScreen {
   private elAssistName!: HTMLElement;
   private elAssistCost!: HTMLElement;
   private elAssistNote!: HTMLElement;
+  private elAim!: HTMLElement;
+  private elTarget!: HTMLElement;
+  private elMinimapCanvas!: HTMLCanvasElement;
+  private aimState: SkillAimUiState | null = null;
+  private hoveredEnemyId: number | null = null;
 
   constructor(private readonly host: UIHost) {
     this.hints = { ...DEFAULT_KEY_HINTS, ...(host.options.keyHints ?? {}) };
@@ -321,6 +335,8 @@ export class HudScreen {
     this.el.appendChild(this.scoreboard.el);
     this.el.appendChild(this.shop.el);
 
+    this.elMinimapCanvas.addEventListener('click', this.onMinimapClick);
+    this.elMinimapCanvas.addEventListener('contextmenu', this.onMinimapContext);
     window.addEventListener('blur', this.onWindowBlur);
     document.addEventListener('visibilitychange', this.onVisibility);
   }
@@ -372,6 +388,7 @@ export class HudScreen {
       </div>
 
       <div class="hud-feed" data-hud-feed aria-live="polite"></div>
+      <aside class="hud-target glass-pill" data-hud-target aria-hidden="true" aria-label="目标信息"></aside>
 
       <div class="hud-banner" data-hud-banner aria-live="assertive">
         <span class="hud-banner__wing hud-banner__wing--l" aria-hidden="true"></span>
@@ -409,12 +426,13 @@ export class HudScreen {
         ${cornerOrbs()}
         <header class="hud-minimap__head"><span>峡谷战图</span><em>MINIMAP</em></header>
         <div class="hud-minimap__canvas">
-          <canvas data-hud-minimap aria-label="峡谷小地图"></canvas>
+          <canvas data-hud-minimap aria-label="峡谷小地图（左键进攻 / 右键撤退）"></canvas>
         </div>
       </aside>
 
       <div class="hud-console glass-panel" role="region" aria-label="英雄状态与技能">
         ${cornerOrbs('pn-corners--bright')}
+        <div class="hud-aim" data-hud-aim role="status" aria-live="polite"></div>
         <div class="hud-assist" data-hud-assist>
           <button type="button" class="hud-assist__toggle is-on" data-hud="toggle-auto-attack" data-tip="auto-attack" aria-pressed="true" aria-label="自动普通攻击：开">
             <span class="hud-assist__dot" aria-hidden="true"></span>
@@ -539,6 +557,9 @@ export class HudScreen {
     this.elAssistName = q('[data-hud-assist-name]');
     this.elAssistCost = q('[data-hud-assist-cost]');
     this.elAssistNote = q('[data-hud-assist-note]');
+    this.elAim = q('[data-hud-aim]');
+    this.elTarget = q('[data-hud-target]');
+    this.elMinimapCanvas = q('[data-hud-minimap]');
   }
 
   /* --------------------------- cache primitives -------------------------- */
@@ -587,6 +608,10 @@ export class HudScreen {
     this.lastLevel = null;
     this.heroDefId = null;
     this.resetTransient();
+    this.aimState = null;
+    this.hoveredEnemyId = null;
+    this.updateAimUi();
+    this.minimap.clearPings();
     const real = this.host.getSnapshot();
     this.snap = real;
     const def = HEROES[playerOf(real)?.heroId ?? this.host.getSelectedHeroId()] ?? HEROES[this.host.getSelectedHeroId()];
@@ -607,6 +632,9 @@ export class HudScreen {
     this.scoreboard.hide();
     this.pause.close();
     this.resetTransient();
+    this.setAimState(null);
+    this.setHoveredEnemy(null);
+    this.minimap.clearPings();
     this.snap = null;
     this.el.dataset.team = '';
   }
@@ -621,6 +649,63 @@ export class HudScreen {
 
   get snapshot(): MatchSnapshot | null {
     return this.snap;
+  }
+
+  /* ------------------------- aim state & target panel -------------------- */
+
+  /** Host pushes the held-skill aiming state; null clears the hint + highlight. */
+  setAimState(state: SkillAimUiState | null): void {
+    this.aimState = state;
+    this.updateAimUi();
+  }
+
+  /** Host pushes the currently hovered enemy hero id (null clears). */
+  setHoveredEnemy(id: number | null): void {
+    if (this.hoveredEnemyId === id) return;
+    this.hoveredEnemyId = id;
+    this.updateTargetPanel(this.snap);
+  }
+
+  private updateAimUi(): void {
+    const st = this.aimState;
+    const el = this.elAim;
+    if (el) {
+      if (st) {
+        el.innerHTML = `<span class="hud-aim__key">${esc(st.key)}</span><b>${esc(st.name)}</b><em>松开施放 · 右键取消</em>`;
+        el.style.setProperty('--ac', st.color);
+        el.classList.add('is-on');
+      } else {
+        el.classList.remove('is-on');
+        el.innerHTML = '';
+      }
+    }
+    for (const refs of this.skillRefs) refs.root.classList.toggle('is-aiming', !!st && refs.slot === st.slot);
+  }
+
+  private updateTargetPanel(snapshot: MatchSnapshot | null): void {
+    const el = this.elTarget;
+    if (!el) return;
+    const player = playerOf(snapshot);
+    const hero = snapshot && this.hoveredEnemyId != null ? snapshot.heroes.find((h) => h.id === this.hoveredEnemyId) : undefined;
+    if (!hero || !player || hero.team === player.team || !hero.alive) {
+      this.cls('target-on', el, 'is-on', false);
+      this.attr('target-aria', el, 'aria-hidden', 'true');
+      return;
+    }
+    const def = HEROES[hero.heroId];
+    const hpPct = hero.maxHp > 0 ? clamp((hero.hp / hero.maxHp) * 100, 0, 100) : 0;
+    const mpPct = hero.maxMp > 0 ? clamp((hero.mp / hero.maxMp) * 100, 0, 100) : 0;
+    const items = hero.items.map((id) => (id ? itemEmblem(id) : '<span class="hud-target__slot"></span>')).join('');
+    const html = `<div class="hud-target__ava">${heroAva(hero.heroId, 'md')}</div>
+      <div class="hud-target__main">
+        <div class="hud-target__top"><b>${esc(def.name)}</b><em>Lv.${hero.level}</em><span>${esc(ROLE_INFO[hero.role]?.name ?? '')}</span></div>
+        <div class="hud-target__bar hud-target__bar--hp"><i style="width:${hpPct.toFixed(1)}%"></i><span>${fmtNum(Math.max(0, Math.ceil(hero.hp)))} / ${fmtNum(Math.round(hero.maxHp))}${hero.shield > 0.5 ? ` +${fmtNum(Math.ceil(hero.shield))}` : ''}</span></div>
+        <div class="hud-target__bar hud-target__bar--mp"><i style="width:${mpPct.toFixed(1)}%"></i></div>
+      </div>
+      <div class="hud-target__foot"><span>KDA <b>${hero.kills}/${hero.deaths}/${hero.assists}</b></span><span>补刀 <b>${hero.cs}</b></span><span class="hud-target__items">${items}</span></div>`;
+    this.html('target-panel', el, html);
+    this.cls('target-on', el, 'is-on', true);
+    this.attr('target-aria', el, 'aria-hidden', 'false');
   }
 
   /* ----------------------------- public actions -------------------------- */
@@ -755,6 +840,7 @@ export class HudScreen {
     this.updateTopbar(snapshot, player.team);
     this.updateConsole(snapshot, def, player);
     this.updateAssist(player);
+    this.updateTargetPanel(snapshot);
     this.updateOverlays(snapshot);
     this.minimap.setData(snapshot, snapshot.playerEntityId, player.team);
     this.updateVitals(player);
@@ -780,6 +866,7 @@ export class HudScreen {
       [h.skill.split('/'), '技能'],
       [h.recall.split('/'), '回城'],
       [h.shop.split('/'), '商店'],
+      [h.ping.split('/'), '信号'],
       [h.scoreboard.split('/'), '计分板'],
       [h.pause.split('/'), '暂停'],
       [h.recenter.split('/'), '回中'],
@@ -1049,6 +1136,7 @@ export class HudScreen {
       this.cls(`sk${slot}-nomana`, refs.root, 'is-nomana', nomana);
       this.cls(`sk${slot}-up`, refs.root, 'can-upgrade', canUp);
       this.cls(`sk${slot}-max`, refs.root, 'is-maxed', lvl >= maxLvl);
+      this.cls(`sk${slot}-aim`, refs.root, 'is-aiming', this.aimState?.slot === slot);
       this.style(`sk${slot}-cdp`, refs.root, '--cd', cooling ? `${Math.round(clamp(cd / cdBase, 0, 1) * 100)}%` : '0%');
       this.style(`sk${slot}-glow`, refs.root, '--ec', s.color);
       this.text(`sk${slot}-cdt`, refs.cdText, cooling ? fmtCd(cd) : '');
@@ -1270,11 +1358,17 @@ export class HudScreen {
             ? heroAva(ev.killerHeroId, 'xs')
             : `<span class="feed-crest">${gameIconSvg(ev.killerId == null ? HUD_PILL_ICONS.towers : HUD_PILL_ICONS.minions)}</span>`;
           const victimCrest = heroAva(ev.victimHeroId, 'xs');
+          const multiTag = ev.multiKill && ev.multiKill >= 2 ? multiKillTitle(ev.multiKill) : null;
+          const streakTag = ev.streakTitle ?? streakTitleFor(ev.streak);
           const tag = ev.firstBlood
             ? '<span class="feed-tag feed-tag--fb">第一滴血</span>'
-            : ev.streak >= 3
-              ? `<span class="feed-tag">${ev.streak} 连杀</span>`
-              : '';
+            : multiTag
+              ? `<span class="feed-tag feed-tag--multi">${esc(multiTag)}</span>`
+              : streakTag
+                ? `<span class="feed-tag feed-tag--streak">${esc(streakTag)}</span>`
+                : ev.streak >= 3
+                  ? `<span class="feed-tag">${ev.streak} 连杀</span>`
+                  : '';
           this.pushFeed(
             `${killerCrest}<span class="feed-item__text"><b class="feed-killer">${esc(killerName)}</b><i class="feed-sword">${ICONS.sword}</i><b class="feed-victim">${esc(ev.victimName)}</b></span>${victimCrest}${tag}`,
             tone,
@@ -1354,8 +1448,22 @@ export class HudScreen {
             title: ev.text,
             sub: ev.subtext ?? '',
             tone: this.announcementTone(ev.kind, ev.team, playerTeam),
-            duration: ev.kind === 'victory' || ev.kind === 'defeat' || ev.kind === 'firstBlood' || ev.kind === 'boss' ? 2900 : 2300,
+            duration:
+              ev.kind === 'victory' || ev.kind === 'defeat' || ev.kind === 'firstBlood' || ev.kind === 'boss'
+                ? 2900
+                : ev.kind === 'multiKill'
+                  ? 2800
+                  : ev.kind === 'streak'
+                    ? 2500
+                    : 2300,
           });
+          break;
+        }
+        case 'ping': {
+          this.minimap.addPing({ x: ev.pos.x, z: ev.pos.z, kind: ev.kind });
+          const own = ev.heroId === playerId;
+          const label = PING_LABELS[ev.kind] ?? '信号';
+          this.ping(`${own ? '已发送信号' : '队友信号'}：${label}`, ev.kind === 'retreat' ? 'info' : 'gold');
           break;
         }
         case 'surrender': {
@@ -1429,6 +1537,10 @@ export class HudScreen {
         return 'MINION WAVE';
       case 'kill':
         return 'KILL';
+      case 'multiKill':
+        return 'MULTI KILL';
+      case 'streak':
+        return 'KILLING SPREE';
       case 'info':
       default:
         return 'NOTICE';
@@ -1447,6 +1559,8 @@ export class HudScreen {
         return 'gold';
       case 'tower':
       case 'kill':
+      case 'multiKill':
+      case 'streak':
         return team ? (team === playerTeam ? 'ally' : 'enemy') : 'gold';
       case 'wave':
         return 'info';
@@ -1457,6 +1571,28 @@ export class HudScreen {
   }
 
   /* ------------------------------- clicks -------------------------------- */
+
+  private readonly onMinimapClick = (ev: MouseEvent): void => {
+    if (!this.active || this.isAnyOverlayOpen()) return;
+    const pos = this.minimap.clientToWorld(ev.clientX, ev.clientY);
+    if (pos) this.sendPing(pos, 'attack');
+  };
+
+  private readonly onMinimapContext = (ev: MouseEvent): void => {
+    ev.preventDefault();
+    if (!this.active || this.isAnyOverlayOpen()) return;
+    const pos = this.minimap.clientToWorld(ev.clientX, ev.clientY);
+    if (pos) this.sendPing(pos, 'retreat');
+  };
+
+  private sendPing(pos: { x: number; z: number }, kind: PingKind): void {
+    if (!this.host.options.onPing) {
+      this.host.showToast('当前未接入信号回调', 'info');
+      return;
+    }
+    this.host.options.onUiSound?.('click');
+    this.host.options.onPing(pos, kind);
+  }
 
   private readonly onClick = (ev: MouseEvent): void => {
     const target = ev.target as Element | null;
@@ -1777,6 +1913,8 @@ export class HudScreen {
     window.removeEventListener('blur', this.onWindowBlur);
     document.removeEventListener('visibilitychange', this.onVisibility);
     this.el.removeEventListener('click', this.onClick);
+    this.elMinimapCanvas.removeEventListener('click', this.onMinimapClick);
+    this.elMinimapCanvas.removeEventListener('contextmenu', this.onMinimapContext);
     this.resetTransient();
     this.minimap.destroy();
     this.shop.destroy();
