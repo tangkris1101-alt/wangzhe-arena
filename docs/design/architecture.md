@@ -144,7 +144,8 @@ src/
 │  │  ├─ ai/                  # controller / bot / team / lane / jungle / support / combat / macro / skills / shared
 │  │  └─ README.md            # 模拟层详细规则与 API 说明（推荐先读）
 │  ├─ render/                 # ★ Three.js 表现层（~3.1 万行）
-│  │  ├─ renderer.ts          # GameRenderer：场景装配、实体视图、血条/标签、事件→动画、相机、后处理（~1,200 行）
+│  │  ├─ renderer.ts          # GameRenderer：场景装配、实体视图、事件→动画、相机、后处理（~1,180 行）
+│  │  ├─ overhead.ts          # OverheadUI：屏幕空间 2D 头顶 UI（等级徽章 / 分段血蓝条 / 护盾 / 名称 / 碰撞错层，~690 行）
 │  │  ├─ world.ts             # 天空穹顶着色器、雾、灯光、地形/道具层装配
 │  │  ├─ camera.ts            # 等距跟随相机、鼠标前瞻、缩放、震动、投影/拾取
 │  │  ├─ vfx.ts               # VFXManager：33 种技能特效、弹道、区域、粒子（~1,400 行）
@@ -263,7 +264,7 @@ main.ts ── 组装以上全部；input / audio 为宿主服务
 
 - `getSnapshot()` 返回完整 `MatchSnapshot`：10 英雄（含 KDA/补刀/伤害/承伤/治疗/装备/技能等级与冷却/位置/朝向/状态/Buff/引导/冲刺）、18 塔（含保护状态）、2 水晶、10 营地（存活/重生倒计时/下次刷新时间）、小地图单位、队伍击杀与团队经济、`teamBuffs`、胜负与结束原因等。深拷贝保证外部修改不影响模拟。
 - HUD 刷新在 `main.ts` 中节流为 **80ms（约 12.5 Hz）**；纯 DOM 更新按“签名/缓存”跳过未变化节点，避免每帧重建（`hud.ts`、`hudShop.ts`、`hudScoreboard.ts` 均有增量刷新逻辑）。
-- 小地图与顶栏由快照驱动；3D 血条/名称/护盾/控制/回城/增益环由渲染器直接读 `state` 每帧同步。
+- 小地图与顶栏由快照驱动；护盾/控制/回城/增益环由渲染器 3D 层直接读 `state` 每帧同步；头顶名称、等级徽章与血蓝条由独立的屏幕空间 `OverheadUI` 每帧按 2D 投影重绘。
 
 ---
 
@@ -312,7 +313,8 @@ AIController（controller.ts）
 
 - **初始化**：`WebGLRenderer({ antialias: preset.antialias, powerPreference: 'high-performance' })`，`ACESFilmicToneMapping`、`SRGBColorSpace`；按画质设置 `pixelRatio`、阴影贴图（PCF，2048/1024）、是否启用 Bloom。
 - **场景**：`createWorld(quality)` 装配天空穹顶（程序化渐变/云/远山 shader）、雾、灯光（半球光 + 暖色主光 + 冷色补光 + 基地/坑位点光）、地形层（地面、河道水面 shader、石质兵线、桥、基地平台、塔座、营地/Boss 坑）与道具层（树、岩石、遗迹、草丛、旗帜、灯柱、边界林等，大量使用 `InstancedMesh`）。
-- **实体视图**：维护 `EntityView` 映射（kind/team/model/group/血条/标签/护盾泡/眩晕环/回城环/Buff 环/动作计时等）。每帧 `syncEntities` 增量创建/销毁；位置用指数平滑跟随最新模拟位置（英雄 22/s、小兵 20/s，远处/复活直接吸附），朝向平滑；血量条/护盾/等级/名称更新；死亡隐藏/淡出/倒地；敌方悬停高亮与瞄准指示；回城/眩晕/护盾/Buff 由状态驱动。首波 24 个小兵视图按每帧 4 个分批创建，避免同帧创建/上传造成卡顿；血条共享 2 个模块级平面几何。
+- **实体视图**：维护 `EntityView` 映射（id/model/group/护盾泡/眩晕环/回城环/Buff 环/动作计时/头顶锚点 `overheadY`/可见性等）。每帧 `syncEntities` 增量创建/销毁；位置用指数平滑跟随最新模拟位置（英雄 22/s、小兵 20/s，远处/复活直接吸附），朝向平滑；死亡隐藏/淡出/倒地；敌方悬停高亮与瞄准指示；回城/眩晕/护盾/Buff 由状态驱动。首波 24 个小兵视图按每帧 4 个分批创建，避免同帧创建/上传造成卡顿。
+- **头顶 UI（`overhead.ts`）**：独立于 3D 后期管线的屏幕空间 2D Canvas，挂载在游戏 stage 上、`pointer-events: none`、按 `devicePixelRatio`（上限 2）与视口比例缩放；不经过 Bloom/ACES，因此文字保持原生清晰。`GameRenderer.update()` 在 3D 渲染后调用 `OverheadUI.render()`，用 `camera.worldToScreen(pos, overheadY)` 定位：英雄绘制**金边等级徽章 + 6 段渐变血条 + 法力条 + 护盾延伸 + 描边名称**；友方英雄绿色、敌方红色；防御塔/水晶只绘制蓝/红血条与保护盾图标；普通野怪为暖金血条 + 名称，Boss 为金框血条 + 名称（狂暴转红）；小兵只绘制紧凑血条。英雄/Boss 名称板按自下而上顺序做碰撞检测，重叠时向上错层并用细线回连本体；己方英雄锚点始终优先。原 `HealthBar`（3D 平面）与 `LabelSprite`（CanvasTexture 精灵）已移除。
 - **模型契约**：所有可动实体实现 `AnimatedModel`（`group`、`height`、`radius`、`update(dt, state)`、`playAction(action, duration?)`、`flash?`、`setTeam?`、`dispose`），`ModelAction = idle | run | attack | cast | hit | dead | recall | spawn | stunned`。渲染器只认`render/models/types.ts` 的契约与工厂函数（`createHeroModel`、`createMonsterModel`、`createTowerModel`、`createCrystalModel`、`createMinionModel`）。
 - **相机**：`CameraController` 透视相机（FOV 38°，偏移约 `(0, 50, 43)`，看向焦点），跟随玩家（平滑）、鼠标前瞻（±2.2/±1.6）、缩放 0.72–1.38、`Space` 回中、镜头震动（可设置关闭）；`screenToWorld` 用射线与地面求交；`projectToScreen` 供飘字；`pickEnemyAt` 用于左键/右键选敌；`getViewBounds` 给小地图视野框。
 - **后处理**（`setupPostprocessing`）：`EffectComposer` → `RenderPass` → `UnrealBloomPass`（强度 0.46、半径 0.56、阈值 0.82；低画质不启用）→ 自定义 `ShaderPass`（暗角 + 暖色调）→ `OutputPass`。
@@ -345,7 +347,7 @@ AIController（controller.ts）
 - 主菜单与选人页的 `ShowcaseRenderer` 独立于 `GameRenderer`；进入对局时菜单/选人展示台 `stop()`，仅保留对局渲染器。
 - 检测软件渲染器：`WEBGL_debug_renderer_info` 的 renderer 字符串匹配 `swiftshader|llvmpipe|software|basic render`，无 WebGL 或初始化失败时显示中文致命错误层（提示使用支持 WebGL 2 的浏览器并开启硬件加速）。
 - 软件渲染低画质：`GameRenderer` 的 `softwareMode` 使有效 pixelRatio = 0.65 × 0.75 = 0.4875；同时关闭 4 个点光并隐藏树冠高光/芦苇/野花/蘑菇/灌木/睡莲/卵石/路缘石等实例化装饰；DOM HUD 保持原生分辨率。
-- 相机距离裁剪：每帧计算单位到玩家（相机焦点）的距离，>62 格时隐藏其 group、血条、标签、护盾/眩晕/回城/Buff 环，减少视野外 draw call 与模型动画更新。
+- 相机距离裁剪：每帧计算单位到玩家（相机焦点）的距离，>62 格时隐藏其 group、头顶锚点（`visible=false`，2D 层同步跳过）、护盾/眩晕/回城/Buff 环，减少视野外 draw call 与模型动画更新。
 
 ### 6.4 性能护栏
 
@@ -365,7 +367,7 @@ AIController（controller.ts）
 - **异步开局**：`HonorArenaApp.startMatch()` 先创建/显示加载遮罩，调用 `nextPaint()`（rAF + `setTimeout(0)`，带 120ms 兜底）让遮罩先绘出，再依次创建 `MatchSimulation`/AI、构建或复用 `GameRenderer`、`setMatch()`、`precompile()`，最后切屏并启动主循环。加载阶段文案：整理战场 → 构建/恢复峡谷 → 部署英雄/防御塔/野怪 → 编译着色器并预热画面 → 进入战场。
 - **生命周期**：`teardownMatch(true)` 清理旧对局（AI、模拟、实体视图、输入、计时器）但保留 `GameRenderer`；`returnToMenu()` 复用同一路径并把画布隐藏。`applySettings()` 检测到画质变更时：游戏中立即 `setQuality()` 并提示场景细节下一局生效；不在游戏中则销毁缓存渲染器，下一局按新画质重建（避免地形/装饰密度不一致）。`cleanup()` 与 `beforeunload` 释放全部资源与遮罩。
 - **预热内容**：`GameRenderer.precompile()` 在遮罩下渲染 8 个小兵样本、24 种投射物/区域材质样本、全部预分配 VFX 与后处理，并在硬件路径临时渲染全部 40 个实体视图（关闭视锥裁剪后恢复）；预热门组之后隐藏保留。`VFXManager.createPrewarmGroup()` 覆盖 `ProjectileShape`/`AreaShape` 全枚举。该步骤把首局加载从约 8–10 秒增加到约 10–12 秒，但消除了首访红方基地/野区/河道的 267–612ms 卡死。
-- **首波与横幅**：24 个首波小兵每帧最多创建 4 个视图；血条共享几何；`hud.css` 的 `bannerCore`/`bannerTitle` 关键帧只改 `opacity/transform`，不再补间 `filter: blur`/`letter-spacing`。该 CSS 修复在低画质下单独验证过：注入 `animation:none/filter:none` 时 0:10 无长帧。
+- **首波与横幅**：24 个首波小兵每帧最多创建 4 个视图；头顶 UI 不创建 3D 血条/标签资源，仅每帧矢量重绘；`hud.css` 的 `bannerCore`/`bannerTitle` 关键帧只改 `opacity/transform`，不再补间 `filter: blur`/`letter-spacing`。该 CSS 修复在低画质下单独验证过：注入 `animation:none/filter:none` 时 0:10 无长帧。
 - **与模拟层边界**：预热只做渲染（不推进模拟、不改变状态）；加载期间不启动主循环；`MatchSimulation` 的确定性不受影响。
 
 ---

@@ -57,6 +57,35 @@ async function expectImagesLoaded(page: Page, selector: string): Promise<void> {
     .toBe(true);
 }
 
+async function expectOverheadUiReady(page: Page): Promise<void> {
+  const canvas = page.locator('.host-overhead-canvas');
+  await expect(canvas).toHaveCount(1);
+  await expect(canvas).toHaveAttribute('data-overhead-ui', 'true');
+  // The screen-space nameplates must cover the game canvas, ignore pointer
+  // input (so clicks still reach #game-canvas), and contain painted pixels.
+  await expect
+    .poll(
+      () =>
+        page.evaluate(() => {
+          const el = document.querySelector<HTMLCanvasElement>('.host-overhead-canvas');
+          const game = document.querySelector<HTMLCanvasElement>('#game-canvas');
+          if (!el || !game) return 0;
+          const box = el.getBoundingClientRect();
+          const gameBox = game.getBoundingClientRect();
+          const coversScene = Math.abs(box.width - gameBox.width) < 2 && Math.abs(box.height - gameBox.height) < 2;
+          if (!coversScene || getComputedStyle(el).pointerEvents !== 'none') return 0;
+          const ctx = el.getContext('2d');
+          if (!ctx) return 0;
+          const { data } = ctx.getImageData(0, 0, el.width, el.height);
+          let painted = 0;
+          for (let i = 3; i < data.length; i += 16) if (data[i] > 16) painted++;
+          return painted;
+        }),
+      { timeout: 15_000 },
+    )
+    .toBeGreaterThan(400);
+}
+
 async function startMatchFromMenu(page: Page, heroId?: string): Promise<void> {
   await page.locator('[data-menu="start"]').click();
   await page.waitForSelector('.screen-hero-select.is-active');
@@ -201,6 +230,7 @@ test('完整流程：菜单/图鉴/设置/选人/商店/暂停/计分板/战斗/
   await expect(page.locator('.hud-infopill__glyph .gico')).toHaveCount(2);
   await expect(page.locator('.hc-ability__emblem .gico')).toHaveCount(5);
   await expectImagesLoaded(page, '.hc-avatar .ava__img');
+  await expectOverheadUiReady(page);
 
   // --- pings: minimap left/right click + G gather ping ----------------------
   const minimapBox = await page.locator('[data-hud-minimap]').boundingBox();
@@ -489,6 +519,10 @@ test('完整流程：菜单/图鉴/设置/选人/商店/暂停/计分板/战斗/
     const sim = api.getSim()!;
     const p = sim.getPlayer();
     const enemy = sim.state.heroes.find((h) => h.team === 'red' && h.alive)!;
+    // This toggle check runs on slow SwiftShader too; keep the staged player
+    // alive through incidental bot/tower damage while we wait on the harness.
+    p.maxHp = Math.max(p.maxHp, 999_999);
+    p.hp = p.maxHp;
     sim.stop(p.id);
     sim.stop(enemy.id);
     sim.debugResetCooldowns(p.id);

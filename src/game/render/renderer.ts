@@ -8,12 +8,10 @@ import type {
   Crystal,
   Faction,
   Hero,
-  HeroId,
   MatchSimulationApi,
   Minion,
   MinionType,
   Monster,
-  MonsterType,
   SimEvent,
   Team,
   Tower,
@@ -30,7 +28,7 @@ import { createCrystalModel } from './models/crystals';
 import { createTowerModel } from './models/towers';
 import { createMinionModel } from './models/minions';
 import type { AnimatedModel, ModelAction } from './models/types';
-import { TEAM_PALETTE } from './models/materials';
+import { OverheadUI } from './overhead';
 
 /** Spread first-wave minion model creation/uploads over several frames. */
 const MAX_NEW_MINION_VIEWS_PER_FRAME = 4;
@@ -62,56 +60,29 @@ const VignetteShader = {
   `,
 };
 
-type ViewKind = 'hero' | 'minion' | 'tower' | 'crystal' | 'monster';
-
 interface EntityView {
   id: number;
-  kind: ViewKind;
-  team: Faction;
   model: AnimatedModel;
   group: THREE.Group;
-  bar: HealthBar;
-  label: LabelSprite | null;
   shieldBubble: THREE.Mesh;
   shieldMat: THREE.MeshBasicMaterial;
   stunRing: THREE.Mesh | null;
   recallRing: THREE.Mesh | null;
   buffRing: THREE.Mesh | null;
   lastPos: Vec2;
-  lastHp: number;
-  lastLevel: number;
-  lastLabel: string;
   actionName: ModelAction | null;
   actionTimer: number;
   deadTimer: number;
   wasActive: boolean;
-  height: number;
-  radius: number;
-  heroId?: HeroId;
-  monsterType?: MonsterType;
-  minionType?: MinionType;
-  towerTier?: number;
-  isBoss?: boolean;
-  isPlayer?: boolean;
+  /** World-space height the screen-space overhead UI is anchored to. */
+  overheadY: number;
+  /** False while distance-culled, inactive, or removed from the match. */
   visible: boolean;
 }
 
-interface LabelInfo {
-  text: string;
-  color: string;
-  width: number;
-}
-
-function teamHex(team: Faction): string {
-  if (team === 'blue') return TEAM_PALETTE.blue.main;
-  if (team === 'red') return TEAM_PALETTE.red.main;
-  return '#ffcf6b';
-}
-
 function teamGlow(team: Faction): string {
-  if (team === 'blue') return TEAM_PALETTE.blue.glow;
-  if (team === 'red') return TEAM_PALETTE.red.glow;
-  return '#ffcf6b';
+  if (team === 'red') return '#ff8f7f';
+  return '#8fd8ff';
 }
 
 function smoothAngle(current: number, target: number, t: number): number {
@@ -123,162 +94,6 @@ function smoothAngle(current: number, target: number, t: number): number {
 
 function hasStatus(unit: { statuses: { kind: string }[] }, kinds: string[]): boolean {
   return unit.statuses.some((s) => kinds.includes(s.kind));
-}
-
-// Every health bar is the same unit-sized quad, scaled per mesh. Sharing these
-// avoids allocating/uploading 3 fresh geometries per minion on every wave
-// (24 minions × 3 planes = 72 GPU buffers at the first wave alone).
-const HEALTH_BAR_BG_GEO = new THREE.PlaneGeometry(1, 1);
-const HEALTH_BAR_LEFT_GEO = new THREE.PlaneGeometry(1, 1).translate(0.5, 0, 0);
-
-class HealthBar {
-  readonly group = new THREE.Group();
-  private bg: THREE.Mesh;
-  private fill: THREE.Mesh;
-  private shield: THREE.Mesh;
-  private bgMat: THREE.MeshBasicMaterial;
-  private fillMat: THREE.MeshBasicMaterial;
-  private shieldMat: THREE.MeshBasicMaterial;
-  private width: number;
-  private height: number;
-  private fillGeo: THREE.PlaneGeometry;
-  private bgGeo: THREE.PlaneGeometry;
-  private shieldGeo: THREE.PlaneGeometry;
-
-  constructor(width: number, height: number, color: string) {
-    this.width = width;
-    this.height = height;
-    this.bgGeo = HEALTH_BAR_BG_GEO;
-    this.fillGeo = HEALTH_BAR_LEFT_GEO;
-    this.shieldGeo = HEALTH_BAR_LEFT_GEO;
-    this.bgMat = new THREE.MeshBasicMaterial({
-      color: '#050a10',
-      transparent: true,
-      opacity: 0.82,
-      depthTest: false,
-      depthWrite: false,
-      toneMapped: false,
-    });
-    this.fillMat = new THREE.MeshBasicMaterial({
-      color,
-      transparent: true,
-      opacity: 0.96,
-      depthTest: false,
-      depthWrite: false,
-      toneMapped: false,
-    });
-    this.shieldMat = new THREE.MeshBasicMaterial({
-      color: '#a8efff',
-      transparent: true,
-      opacity: 0.95,
-      depthTest: false,
-      depthWrite: false,
-      toneMapped: false,
-    });
-    this.bg = new THREE.Mesh(this.bgGeo, this.bgMat);
-    this.bg.scale.set(width, height, 1);
-    this.bg.renderOrder = 40;
-    this.fill = new THREE.Mesh(this.fillGeo, this.fillMat);
-    this.fill.scale.set(width * 0.96, height * 0.56, 1);
-    this.fill.position.set(-width * 0.48, -height * 0.1, 0.01);
-    this.fill.renderOrder = 41;
-    this.shield = new THREE.Mesh(this.shieldGeo, this.shieldMat);
-    this.shield.scale.set(0, height * 0.2, 1);
-    this.shield.position.set(-width * 0.48, height * 0.34, 0.02);
-    this.shield.renderOrder = 42;
-    this.group.add(this.bg, this.fill, this.shield);
-    this.group.visible = false;
-  }
-
-  set(hpPct: number, shieldPct: number, visible: boolean): void {
-    this.group.visible = visible;
-    if (!visible) return;
-    const hp = Math.max(0, Math.min(1, hpPct));
-    this.fill.scale.x = Math.max(0.0001, this.width * 0.96 * hp);
-    const sh = Math.max(0, Math.min(1, shieldPct));
-    this.shield.visible = sh > 0.001;
-    this.shield.scale.x = Math.max(0.0001, this.width * 0.96 * sh);
-  }
-
-  setColor(color: string): void {
-    this.fillMat.color.set(color);
-  }
-
-  dispose(): void {
-    this.group.removeFromParent();
-    this.bgMat.dispose();
-    this.fillMat.dispose();
-    this.shieldMat.dispose();
-  }
-}
-
-class LabelSprite {
-  readonly sprite: THREE.Sprite;
-  private canvas: HTMLCanvasElement;
-  private ctx: CanvasRenderingContext2D;
-  private texture: THREE.CanvasTexture;
-  private material: THREE.SpriteMaterial;
-  private lastText = '';
-  private lastColor = '';
-  private width: number;
-  private height: number;
-
-  constructor(width = 2.8, height = 0.62) {
-    this.width = width;
-    this.height = height;
-    this.canvas = document.createElement('canvas');
-    this.canvas.width = 512;
-    this.canvas.height = 128;
-    this.ctx = this.canvas.getContext('2d')!;
-    this.texture = new THREE.CanvasTexture(this.canvas);
-    this.texture.colorSpace = THREE.SRGBColorSpace;
-    this.material = new THREE.SpriteMaterial({
-      map: this.texture,
-      transparent: true,
-      depthTest: false,
-      depthWrite: false,
-      toneMapped: false,
-      fog: false,
-    });
-    this.sprite = new THREE.Sprite(this.material);
-    this.sprite.scale.set(width, height, 1);
-    this.sprite.renderOrder = 45;
-    this.sprite.visible = false;
-  }
-
-  set(info: LabelInfo): void {
-    if (info.text === this.lastText && info.color === this.lastColor) return;
-    this.lastText = info.text;
-    this.lastColor = info.color;
-    const ctx = this.ctx;
-    const w = this.canvas.width;
-    const h = this.canvas.height;
-    ctx.clearRect(0, 0, w, h);
-    ctx.font = '600 46px "Microsoft YaHei", "PingFang SC", "Noto Sans SC", sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    const textWidth = Math.min(w - 24, ctx.measureText(info.text).width + 44);
-    const x = (w - textWidth) / 2;
-    ctx.fillStyle = 'rgba(5, 10, 18, 0.72)';
-    ctx.beginPath();
-    ctx.roundRect(x, 24, textWidth, 80, 22);
-    ctx.fill();
-    ctx.strokeStyle = 'rgba(232, 196, 119, 0.45)';
-    ctx.lineWidth = 2;
-    ctx.stroke();
-    ctx.fillStyle = info.color;
-    ctx.shadowColor = 'rgba(0,0,0,0.8)';
-    ctx.shadowBlur = 8;
-    ctx.fillText(info.text, w / 2, h / 2 + 2);
-    ctx.shadowBlur = 0;
-    this.texture.needsUpdate = true;
-  }
-
-  dispose(): void {
-    this.sprite.removeFromParent();
-    this.texture.dispose();
-    this.material.dispose();
-  }
 }
 
 export interface GameRendererOptions {
@@ -354,6 +169,7 @@ export class GameRenderer {
   private prewarmRoot: THREE.Group | null = null;
   private prewarmModels: AnimatedModel[] = [];
   private prewarmVfx: THREE.Group | null = null;
+  private readonly overhead: OverheadUI;
 
   constructor(options: GameRendererOptions) {
     this.quality = options.quality;
@@ -399,6 +215,9 @@ export class GameRenderer {
       }
     }
     this.vfx = new VFXManager(this.scene, options.quality, this.effectivePixelRatio());
+    // Screen-space overhead layer lives above the WebGL canvas, outside the
+    // bloom/tonemapping composer, so names and health bars stay pixel-crisp.
+    this.overhead = new OverheadUI(options.canvas.parentElement ?? document.body);
     this.ringGeo = new THREE.RingGeometry(0.92, 1.12, 48);
     this.skillRangeGeo = new THREE.RingGeometry(0.985, 1.0, 96);
     this.bubbleGeo = new THREE.SphereGeometry(1, 24, 16);
@@ -536,6 +355,7 @@ export class GameRenderer {
       this.composer.setSize(w, h);
     }
     if (this.bloomPass) this.bloomPass.resolution.set(w, h);
+    this.overhead.resize(w, h);
   }
 
   setMatch(sim: MatchSimulationApi): void {
@@ -648,6 +468,7 @@ export class GameRenderer {
   private clearViews(): void {
     for (const view of this.views.values()) this.disposeView(view);
     this.views.clear();
+    this.overhead.clear();
     this.selectionRing.visible = false;
     this.hoverRing.visible = false;
     this.aimRing.visible = false;
@@ -656,8 +477,6 @@ export class GameRenderer {
   private disposeView(view: EntityView): void {
     view.model.dispose();
     view.model.group.removeFromParent();
-    view.bar.dispose();
-    view.label?.dispose();
     view.shieldBubble.removeFromParent();
     view.shieldMat.dispose();
     view.stunRing?.removeFromParent();
@@ -802,6 +621,7 @@ export class GameRenderer {
     } else {
       this.renderer.render(this.scene, this.cameraController.camera);
     }
+    this.overhead.render(sim, this.views, this.cameraController);
   }
 
   private updateRings(sim: MatchSimulationApi, player: Hero | undefined): void {
@@ -943,19 +763,9 @@ export class GameRenderer {
     }
   }
 
-  private baseView(
-    id: number,
-    kind: ViewKind,
-    team: Faction,
-    model: AnimatedModel,
-    barWidth: number,
-    barHeight: number,
-    barColor: string,
-  ): EntityView {
+  private baseView(id: number, model: AnimatedModel, overheadGap: number): EntityView {
     const group = model.group;
     this.scene.add(group);
-    const bar = new HealthBar(barWidth, barHeight, barColor);
-    this.scene.add(bar.group);
     const shieldMat = new THREE.MeshBasicMaterial({
       color: '#8fe8ff',
       transparent: true,
@@ -971,40 +781,28 @@ export class GameRenderer {
     this.scene.add(shieldBubble);
     return {
       id,
-      kind,
-      team,
       model,
       group,
-      bar,
-      label: null,
       shieldBubble,
       shieldMat,
       stunRing: null,
       recallRing: null,
       buffRing: null,
       lastPos: { x: 0, z: 0 },
-      lastHp: -1,
-      lastLevel: -1,
-      lastLabel: '',
       actionName: null,
       actionTimer: 0,
       deadTimer: 0,
       wasActive: true,
-      height: model.height,
-      radius: model.radius,
+      overheadY: model.height + overheadGap,
       visible: true,
     };
   }
 
   private createHeroView(hero: Hero): EntityView {
     const model = createHeroModel(hero.heroId, hero.team as Team);
-    const view = this.baseView(hero.id, 'hero', hero.team, model, 2.0, 0.22, teamHex(hero.team));
-    view.heroId = hero.heroId;
-    view.isPlayer = hero.isPlayer;
+    const view = this.baseView(hero.id, model, 0.34);
     view.lastPos = { ...hero.pos };
     view.group.position.set(hero.pos.x, 0, hero.pos.z);
-    view.label = new LabelSprite(2.9, 0.68);
-    this.scene.add(view.label.sprite);
     const stunMat = new THREE.MeshBasicMaterial({
       color: '#ffe066',
       transparent: true,
@@ -1050,8 +848,7 @@ export class GameRenderer {
 
   private createMinionView(minion: Minion): EntityView {
     const model = createMinionModel(minion.minionType, minion.team as Team, minion.isSuper);
-    const view = this.baseView(minion.id, 'minion', minion.team, model, minion.isSuper ? 1.3 : 0.9, 0.12, teamHex(minion.team));
-    view.minionType = minion.minionType;
+    const view = this.baseView(minion.id, model, 0.22);
     view.lastPos = { ...minion.pos };
     view.group.position.set(minion.pos.x, 0, minion.pos.z);
     return view;
@@ -1059,43 +856,26 @@ export class GameRenderer {
 
   private createTowerView(tower: Tower): EntityView {
     const model = createTowerModel(tower.team as Team, tower.tier);
-    const view = this.baseView(tower.id, 'tower', tower.team, model, 2.5, 0.26, teamHex(tower.team));
-    view.towerTier = tower.tier;
+    const view = this.baseView(tower.id, model, 0.28);
     view.lastPos = { ...tower.pos };
     view.group.position.set(tower.pos.x, 0, tower.pos.z);
-    view.label = new LabelSprite(2.6, 0.56);
-    this.scene.add(view.label.sprite);
     return view;
   }
 
   private createCrystalView(crystal: Crystal): EntityView {
     const model = createCrystalModel(crystal.team as Team);
-    const view = this.baseView(crystal.id, 'crystal', crystal.team, model, 3.2, 0.32, teamHex(crystal.team));
+    const view = this.baseView(crystal.id, model, 0.34);
     view.lastPos = { ...crystal.pos };
     view.group.position.set(crystal.pos.x, 0, crystal.pos.z);
-    view.label = new LabelSprite(3.0, 0.62);
-    this.scene.add(view.label.sprite);
     return view;
   }
 
   private createMonsterView(monster: Monster): EntityView {
     const model = createMonsterModel(monster.monsterType, monster.team);
     const boss = monster.isBoss;
-    const view = this.baseView(
-      monster.id,
-      'monster',
-      monster.team,
-      model,
-      boss ? 3.4 : 1.9,
-      boss ? 0.32 : 0.2,
-      boss ? '#ffcf6b' : '#e8d8b8',
-    );
-    view.monsterType = monster.monsterType;
-    view.isBoss = boss;
+    const view = this.baseView(monster.id, model, boss ? 0.4 : 0.24);
     view.lastPos = { ...monster.pos };
     view.group.position.set(monster.pos.x, 0, monster.pos.z);
-    view.label = new LabelSprite(boss ? 3.0 : 2.0, boss ? 0.62 : 0.46);
-    this.scene.add(view.label.sprite);
     return view;
   }
 
@@ -1104,6 +884,7 @@ export class GameRenderer {
       this.hideView(view);
       return;
     }
+    view.visible = true;
     view.group.visible = true;
     const target = new THREE.Vector3(hero.pos.x, 0, hero.pos.z);
     const dist = view.group.position.distanceTo(target);
@@ -1132,17 +913,6 @@ export class GameRenderer {
       hpPct: hero.hp / hero.maxHp,
       isPlayer: hero.isPlayer,
     });
-    const barY = view.model.height + 0.62;
-    view.bar.group.position.set(hero.pos.x, barY, hero.pos.z);
-    view.bar.group.quaternion.copy(this.cameraController.camera.quaternion);
-    view.bar.set(hero.hp / hero.maxHp, hero.shield / Math.max(1, hero.maxHp), hero.alive);
-    if (view.label) {
-      const text = `${hero.isPlayer ? '你 · ' : ''}Lv.${hero.level} ${hero.name}`;
-      view.label.set({ text, color: hero.isPlayer ? '#ffe7a8' : teamGlow(hero.team), width: 2.9 });
-      view.label.sprite.position.set(hero.pos.x, barY + 0.56, hero.pos.z);
-      view.label.sprite.quaternion.copy(this.cameraController.camera.quaternion);
-      view.label.sprite.visible = hero.alive;
-    }
     // Shield bubble
     const showShield = hero.alive && hero.shield > 0;
     view.shieldBubble.visible = showShield;
@@ -1185,8 +955,6 @@ export class GameRenderer {
       }
     }
     view.lastPos = { ...hero.pos };
-    view.lastHp = hero.hp;
-    view.lastLevel = hero.level;
   }
 
   private updateMinionView(view: EntityView, minion: Minion, dt: number): void {
@@ -1194,6 +962,7 @@ export class GameRenderer {
       this.hideView(view);
       return;
     }
+    view.visible = true;
     const target = new THREE.Vector3(minion.pos.x, 0, minion.pos.z);
     const dist = view.group.position.distanceTo(target);
     if (dist > 7 || !minion.alive) view.group.position.copy(target);
@@ -1214,10 +983,6 @@ export class GameRenderer {
       view.group.visible = true;
       view.deadTimer = 0;
     }
-    const barY = view.model.height + 0.45;
-    view.bar.group.position.set(minion.pos.x, barY, minion.pos.z);
-    view.bar.group.quaternion.copy(this.cameraController.camera.quaternion);
-    view.bar.set(minion.hp / minion.maxHp, minion.shield / Math.max(1, minion.maxHp), minion.alive);
     view.lastPos = { ...minion.pos };
   }
 
@@ -1226,6 +991,7 @@ export class GameRenderer {
       this.hideView(view);
       return;
     }
+    view.visible = true;
     view.group.visible = true;
     view.group.position.set(tower.pos.x, 0, tower.pos.z);
     const facing = tower.team === 'blue' ? -Math.PI / 4 : (Math.PI * 3) / 4;
@@ -1236,18 +1002,6 @@ export class GameRenderer {
     view.actionTimer = Math.max(0, view.actionTimer - dt);
     if (view.actionTimer <= 0 && view.actionName && view.actionName !== 'dead') view.actionName = null;
     view.model.update(dt, { action, facing, hpPct: tower.hp / tower.maxHp });
-    const barY = view.model.height + 0.65;
-    view.bar.group.position.set(tower.pos.x, barY, tower.pos.z);
-    view.bar.group.quaternion.copy(this.cameraController.camera.quaternion);
-    view.bar.set(tower.hp / tower.maxHp, 0, tower.alive);
-    if (view.label) {
-      const tierName = tower.tier === 1 ? '外塔' : tower.tier === 2 ? '内塔' : '高地塔';
-      const teamName = tower.team === 'blue' ? '蓝方' : '红方';
-      view.label.set({ text: `${teamName} · ${tierName}`, color: teamGlow(tower.team), width: 2.6 });
-      view.label.sprite.position.set(tower.pos.x, barY + 0.55, tower.pos.z);
-      view.label.sprite.quaternion.copy(this.cameraController.camera.quaternion);
-      view.label.sprite.visible = tower.alive;
-    }
     const showShield = tower.alive && tower.protected;
     view.shieldBubble.visible = showShield;
     if (showShield) {
@@ -1264,6 +1018,7 @@ export class GameRenderer {
       this.hideView(view);
       return;
     }
+    view.visible = true;
     view.group.visible = true;
     view.group.position.set(crystal.pos.x, 0, crystal.pos.z);
     const facing = crystal.team === 'blue' ? -Math.PI / 4 : (Math.PI * 3) / 4;
@@ -1274,16 +1029,6 @@ export class GameRenderer {
     view.actionTimer = Math.max(0, view.actionTimer - dt);
     if (view.actionTimer <= 0 && view.actionName && view.actionName !== 'dead') view.actionName = null;
     view.model.update(dt, { action, facing, hpPct: crystal.hp / crystal.maxHp });
-    const barY = view.model.height + 0.8;
-    view.bar.group.position.set(crystal.pos.x, barY, crystal.pos.z);
-    view.bar.group.quaternion.copy(this.cameraController.camera.quaternion);
-    view.bar.set(crystal.hp / crystal.maxHp, 0, crystal.alive);
-    if (view.label) {
-      view.label.set({ text: crystal.team === 'blue' ? '蓝方水晶' : '红方水晶', color: teamGlow(crystal.team), width: 3.0 });
-      view.label.sprite.position.set(crystal.pos.x, barY + 0.65, crystal.pos.z);
-      view.label.sprite.quaternion.copy(this.cameraController.camera.quaternion);
-      view.label.sprite.visible = crystal.alive;
-    }
     const showShield = crystal.alive && crystal.protected;
     view.shieldBubble.visible = showShield;
     if (showShield) {
@@ -1302,13 +1047,13 @@ export class GameRenderer {
       return;
     }
     if (!monster.active) {
+      view.visible = false;
       view.group.visible = false;
-      view.bar.group.visible = false;
-      if (view.label) view.label.sprite.visible = false;
       view.shieldBubble.visible = false;
       view.wasActive = false;
       return;
     }
+    view.visible = true;
     if (!view.wasActive) {
       view.wasActive = true;
       view.group.visible = true;
@@ -1337,28 +1082,6 @@ export class GameRenderer {
       view.group.visible = true;
       view.deadTimer = 0;
     }
-    const barY = view.model.height + (view.isBoss ? 0.9 : 0.55);
-    view.bar.group.position.set(monster.pos.x, barY, monster.pos.z);
-    view.bar.group.quaternion.copy(this.cameraController.camera.quaternion);
-    view.bar.set(monster.hp / monster.maxHp, monster.shield / Math.max(1, monster.maxHp), monster.alive);
-    if (view.label) {
-      const names: Record<string, string> = {
-        blueBuff: '蔚蓝石像',
-        redBuff: '绯红石像',
-        boar: '山豪',
-        beetle: '赤甲',
-        tyrant: '暴君',
-        overlord: '主宰',
-      };
-      view.label.set({
-        text: names[monster.monsterType] ?? '野怪',
-        color: view.isBoss ? '#ffe7a8' : '#e8d8b8',
-        width: view.isBoss ? 3.0 : 2.0,
-      });
-      view.label.sprite.position.set(monster.pos.x, barY + (view.isBoss ? 0.7 : 0.45), monster.pos.z);
-      view.label.sprite.quaternion.copy(this.cameraController.camera.quaternion);
-      view.label.sprite.visible = monster.alive;
-    }
     view.lastPos = { ...monster.pos };
   }
 
@@ -1371,9 +1094,8 @@ export class GameRenderer {
   }
 
   private hideView(view: EntityView): void {
+    view.visible = false;
     view.group.visible = false;
-    view.bar.group.visible = false;
-    if (view.label) view.label.sprite.visible = false;
     view.shieldBubble.visible = false;
     if (view.stunRing) view.stunRing.visible = false;
     if (view.recallRing) view.recallRing.visible = false;
@@ -1427,6 +1149,7 @@ export class GameRenderer {
     this.disposed = true;
     this.resizeObserver?.disconnect();
     this.clearViews();
+    this.overhead.dispose();
     if (this.prewarmRoot) {
       for (const model of this.prewarmModels) model.dispose();
       if (this.prewarmVfx) this.vfx.disposePrewarmGroup(this.prewarmVfx);

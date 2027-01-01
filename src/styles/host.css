@@ -50,6 +50,21 @@
   cursor: crosshair;
 }
 
+/* Screen-space overhead HUD drawn by GameRenderer (names, level badges,
+   segmented health bars, mana bars). It sits above the WebGL canvas but below
+   the DOM HUD / modals and never intercepts game input. */
+.host-overhead-canvas {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: block;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
 /* Match loading overlay: shown before the heavy scene build / shader warm-up
    so starting a match never looks like a frozen hero-select screen. */
 .host-loading {
