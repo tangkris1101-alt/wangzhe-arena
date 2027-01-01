@@ -524,6 +524,18 @@ export type SimEvent =
       pos: Vec2;
     })
   | (SimEventBase & {
+      /**
+       * HP restored by continuous regeneration (fountain, natural regen, item
+       * regen), aggregated per interval for the floating "+N" readout. Unlike
+       * `heal` this is not a skill/passive heal: it never plays a heal sound or
+       * counts towards `healingDone`.
+       */
+      type: 'regen';
+      targetId: number;
+      amount: number;
+      pos: Vec2;
+    })
+  | (SimEventBase & {
       type: 'shield';
       targetId: number;
       sourceId: number | null;

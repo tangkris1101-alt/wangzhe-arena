@@ -331,6 +331,8 @@ export class MatchSimulation implements MatchSimulationApi {
   private minionRoutes: Record<Team, Record<Lane, Vec2[]>>;
   private minionNav = new Map<number, { path: Vec2[]; goalX: number; goalZ: number; goalKey: string; repathAt: number }>();
   private passiveGoldPaid = new Map<number, number>();
+  /** HP restored by continuous regen since the last "+N" regen event per hero. */
+  private regenFloats = new Map<number, { amount: number; elapsed: number }>();
   private teamBuffRemaining: Record<Team, { tyrant: number; overlord: number }> = {
     blue: { tyrant: 0, overlord: 0 },
     red: { tyrant: 0, overlord: 0 },
@@ -1309,6 +1311,42 @@ export class MatchSimulation implements MatchSimulationApi {
       });
     }
     return actual;
+  }
+
+  /**
+   * Accumulates HP restored by continuous regeneration (fountain, natural
+   * regen, Warmog's out-of-combat regen) and emits one `regen` event per
+   * interval. The emitted amount is the actual HP gained, so the floating
+   * "+N" never overstates healing when the hero is nearly full.
+   */
+  private accumulateRegenFloat(hero: Hero, restored: number, dt: number): void {
+    if (hero.hp >= hero.maxHp) {
+      // Fully healed: drop any sub-interval remainder so the next regen
+      // window starts clean and never shows a stale "+N".
+      this.regenFloats.delete(hero.id);
+      return;
+    }
+    if (!(restored > 0)) return;
+    let pending = this.regenFloats.get(hero.id);
+    if (!pending) {
+      pending = { amount: 0, elapsed: 0 };
+      this.regenFloats.set(hero.id, pending);
+    }
+    pending.amount += restored;
+    pending.elapsed += dt;
+    if (pending.elapsed + 1e-9 < MATCH.regenFloatInterval) return;
+    pending.elapsed -= MATCH.regenFloatInterval;
+    const amount = pending.amount;
+    pending.amount = 0;
+    // Never emit a "+0" float for an amount that rounds away.
+    if (amount < 0.5) return;
+    this.emit({
+      type: 'regen',
+      time: this.state.time,
+      targetId: hero.id,
+      amount,
+      pos: copyUnitPos(hero),
+    });
   }
 
   /**
@@ -3355,15 +3393,22 @@ export class MatchSimulation implements MatchSimulationApi {
       }
 
       if (!hero.alive) {
+        this.regenFloats.delete(hero.id);
         hero.respawnTimer -= dt;
         if (hero.respawnTimer <= 0) this.respawnHero(hero);
         continue;
       }
 
       this.tickStatuses(hero, dt);
-      if (!hero.alive) continue;
+      if (!hero.alive) {
+        this.regenFloats.delete(hero.id);
+        continue;
+      }
 
-      // Regeneration (silent, no heal events to avoid spam).
+      // Regeneration. Actual HP restored is aggregated into a periodic
+      // `regen` event so the HUD can show "+N" without a per-tick spam of
+      // heal events / sounds. `heal` events stay reserved for skills, passives
+      // and lifesteal.
       const base = hero.team === 'blue' ? BLUE_BASE : RED_BASE;
       hero.inFountain = distance(hero.pos, base) <= MATCH.fountainRadius;
       let hpGain = hero.stats.hpRegen * dt;
@@ -3379,8 +3424,10 @@ export class MatchSimulation implements MatchSimulationApi {
           hpGain += hero.maxHp * ITEM_PASSIVE.warmogRegenPct * dt;
         }
       }
+      const hpBeforeRegen = hero.hp;
       if (hpGain > 0) hero.hp = Math.min(hero.maxHp, hero.hp + hpGain);
       if (mpGain > 0) hero.mp = Math.min(hero.maxMp, hero.mp + mpGain);
+      this.accumulateRegenFloat(hero, hero.hp - hpBeforeRegen, dt);
 
       // Passive timers.
       if (hero.heroId === 'arthur') {

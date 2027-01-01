@@ -2,7 +2,7 @@ import type { Difficulty, Lane, Role, Team } from '../sim/types';
 
 export const GAME_TITLE = '王者峡谷 · 重燃';
 export const GAME_SUBTITLE = 'HONOR ARENA: REFORGED';
-export const GAME_VERSION = '1.3.0';
+export const GAME_VERSION = '1.3.1';
 
 export const TEAM_LABEL: Record<Team, string> = {
   blue: '蓝方',
@@ -110,6 +110,12 @@ export const MATCH = {
   fountainHealPct: 0.07,
   /** Radius around the base crystal where fountain healing applies. */
   fountainRadius: 10,
+  /**
+   * Continuous HP regeneration (fountain / natural / item) is accumulated per
+   * hero and flushed as one `regen` event per interval so the HUD can show a
+   * readable "+N" float instead of a per-tick stream.
+   */
+  regenFloatInterval: 1,
   /** Recall channel duration. */
   recallDuration: 4,
   /** Recall cooldown after completing or cancelling. */

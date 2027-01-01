@@ -21,11 +21,17 @@ export class AudioManager {
   private musicTimer: number | null = null;
   private musicStep = 0;
   private nextNoteTime = 0;
+  /** While true the score is fully stopped (covers any paused game overlay). */
+  private musicPaused = false;
   private lastPlayed = new Map<string, number>();
   private disposed = false;
 
   get isUnlocked(): boolean {
     return this.unlocked;
+  }
+
+  get isMusicPaused(): boolean {
+    return this.musicPaused;
   }
 
   setVolumes(master: number, music: number, sfx: number): void {
@@ -35,7 +41,9 @@ export class AudioManager {
     if (this.masterGain && this.ctx) {
       const t = this.ctx.currentTime;
       this.masterGain.gain.setTargetAtTime(this.masterVolume, t, 0.03);
-      this.musicGain?.gain.setTargetAtTime(this.musicVolume, t, 0.03);
+      // While paused the music bus is detached; the new volume is applied when
+      // playback resumes and the bus is rebuilt.
+      if (!this.musicPaused) this.musicGain?.gain.setTargetAtTime(this.musicVolume, t, 0.03);
       this.sfxGain?.gain.setTargetAtTime(this.sfxVolume, t, 0.03);
     }
   }
@@ -48,12 +56,9 @@ export class AudioManager {
       if (!Ctor) return;
       this.ctx = new Ctor();
       this.masterGain = this.ctx.createGain();
-      this.musicGain = this.ctx.createGain();
       this.sfxGain = this.ctx.createGain();
       this.masterGain.gain.value = this.masterVolume;
-      this.musicGain.gain.value = this.musicVolume;
       this.sfxGain.gain.value = this.sfxVolume;
-      this.musicGain.connect(this.masterGain);
       this.sfxGain.connect(this.masterGain);
       this.masterGain.connect(this.ctx.destination);
       this.noiseBuffer = this.createNoiseBuffer();
@@ -312,13 +317,48 @@ export class AudioManager {
   // Procedural music
   // ---------------------------------------------------------------------------
 
+  /**
+   * Pause or resume the background score. Pausing clears the scheduler and
+   * detaches the music bus, so already-scheduled notes (sustained pads can
+   * ring for seconds) fall silent immediately. Resuming restarts the current
+   * mood; SFX stay available throughout.
+   */
+  setMusicPaused(paused: boolean): void {
+    if (this.musicPaused === paused) return;
+    this.musicPaused = paused;
+    if (!this.unlocked || !this.ctx || this.disposed) return;
+    if (paused) this.stopMusic();
+    else this.startMusic(this.musicMood);
+  }
+
+  private ensureMusicGain(): void {
+    if (this.musicGain || !this.ctx || !this.masterGain) return;
+    const gain = this.ctx.createGain();
+    gain.gain.value = this.musicVolume;
+    gain.connect(this.masterGain);
+    this.musicGain = gain;
+  }
+
+  private releaseMusicGain(): void {
+    const gain = this.musicGain;
+    if (!gain) return;
+    this.musicGain = null;
+    try {
+      gain.disconnect();
+    } catch {
+      /* Node already detached. */
+    }
+  }
+
   startMusic(mood: MusicMood): void {
     this.musicMood = mood;
     if (!this.unlocked || !this.ctx || this.disposed) return;
-    if (this.musicTimer != null) {
-      window.clearInterval(this.musicTimer);
-      this.musicTimer = null;
-    }
+    // Rebuild the bus for every mood change so notes scheduled for the
+    // previous mood cannot bleed into the new one.
+    this.stopMusic();
+    if (this.musicPaused) return;
+    this.ensureMusicGain();
+    if (!this.musicGain) return;
     this.musicStep = 0;
     this.nextNoteTime = this.ctx.currentTime + 0.1;
     this.musicTimer = window.setInterval(() => this.scheduleMusic(), 90);
@@ -329,6 +369,7 @@ export class AudioManager {
       window.clearInterval(this.musicTimer);
       this.musicTimer = null;
     }
+    this.releaseMusicGain();
   }
 
   private scheduleMusic(): void {

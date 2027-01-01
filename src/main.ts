@@ -691,14 +691,12 @@ class HonorArenaApp {
         this.setHoveredEnemy(null);
       }
     }
-    if (this.ui.getScreen() === 'game') {
-      const mult = paused ? 0.35 : 1;
-      this.audio.setVolumes(
-        this.settings.masterVolume,
-        this.settings.musicVolume * mult,
-        this.settings.sfxVolume,
-      );
-    }
+    // Pausing (Esc menu, shop, scoreboard, settings, hidden tab) silences the
+    // score completely; resuming picks the current mood back up. SFX / UI
+    // clicks stay available so menus still feel responsive. The paused flag
+    // is cleared unconditionally because syncing happens while leaving the
+    // match screen too (e.g. returning to the lobby from the pause menu).
+    this.audio.setMusicPaused(paused);
   }
 
   private applySettings(settings: GameSettings): void {
@@ -707,7 +705,7 @@ class HonorArenaApp {
     this.settings = { ...settings };
     this.audio.setVolumes(
       settings.masterVolume,
-      settings.musicVolume * (this.ui?.isPaused() ? 0.35 : 1),
+      settings.musicVolume,
       settings.sfxVolume,
     );
     if (this.gameRenderer) {
@@ -1027,7 +1025,7 @@ class HonorArenaApp {
           const text = event.crit ? `暴击 -${Math.round(event.amount)}` : `-${Math.round(event.amount)}`;
           this.ui.spawnDamageNumber(p.x + jitter, p.y - 10, text, kind);
         }
-      } else if (event.type === 'heal') {
+      } else if (event.type === 'heal' || event.type === 'regen') {
         const p = renderer.projectToScreen(event.pos, 2.0);
         if (p.visible) {
           this.ui.spawnDamageNumber(p.x + (Math.random() - 0.5) * 24, p.y - 12, `+${Math.round(event.amount)}`, 'heal');
