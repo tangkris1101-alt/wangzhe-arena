@@ -350,6 +350,66 @@ describe('NavGrid & hero movement', () => {
     expect(Math.abs(hero.pos.x - x)).toBeLessThan(0.05);
   });
 
+  it('slide movement keeps its tangent component when both axis moves are blocked', () => {
+    const nav = new NavGrid();
+    // Blue outer mid tower at (-10, 10), radius 1.75; test circle radius 1.1.
+    const from = { x: -12.3, z: 11.7 };
+    const to = { x: -12.12, z: 11.64 };
+    const radius = 1.1;
+    expect(nav.blocked(to, radius)).toBe(true);
+    expect(nav.blocked({ x: to.x, z: from.z }, radius)).toBe(true);
+    expect(nav.blocked({ x: from.x, z: to.z }, radius)).toBe(true);
+
+    const end = nav.moveWithSlide(from, to, radius);
+    expect(nav.blocked(end, radius)).toBe(false);
+    const moved = Math.hypot(end.x - from.x, end.z - from.z);
+    expect(moved).toBeGreaterThan(0.04);
+    // Slides along the tower rim in the direction of the tangential input
+    // component (+x, +z), rather than stopping dead or moving into the tower.
+    expect(end.x - from.x).toBeGreaterThan(0.005);
+    expect(end.z - from.z).toBeGreaterThan(0.005);
+    const r0 = Math.hypot(from.x + 10, from.z - 10);
+    const r1 = Math.hypot(end.x + 10, end.z - 10);
+    expect(r1).toBeGreaterThanOrEqual(r0 - 0.02);
+  });
+
+  it('slide movement follows map bounds without crossing them', () => {
+    const nav = new NavGrid();
+    const radius = 0.8;
+    const maxX = 75 - radius;
+    const from = { x: maxX - 0.05, z: 0 };
+    const end = nav.moveWithSlide(from, { x: maxX + 0.4, z: 0.4 }, radius);
+    expect(nav.blocked(end, radius)).toBe(false);
+    expect(end.x).toBeLessThanOrEqual(maxX + 1e-6);
+    expect(end.z).toBeGreaterThan(from.z + 0.25);
+  });
+
+  it('WASD steering slides around a tower instead of stopping', () => {
+    const sim = makeSim();
+    const hero = sim.getPlayer();
+    // Just outside the blue outer mid tower's collision ring (1.75 + 0.8).
+    place(sim, hero.id, -10 - 2.06, 10 + 1.52);
+    sim.setMoveDirection(hero.id, { x: 0.947, z: -0.32 });
+    const before = { x: hero.pos.x, z: hero.pos.z };
+    sim.debugAdvance(1 / 30);
+
+    // The direct step and both single-axis fallbacks hit the tower, yet the
+    // movement keeps its tangent component and slides along the rim.
+    const moved = Math.hypot(hero.pos.x - before.x, hero.pos.z - before.z);
+    expect(moved).toBeGreaterThan(0.01);
+    expect(hero.pos.x).toBeGreaterThan(before.x);
+    expect(hero.pos.z).toBeGreaterThan(before.z);
+    expect(Math.hypot(hero.pos.x + 10, hero.pos.z - 10)).toBeGreaterThanOrEqual(1.75 + hero.radius - 0.02);
+    expect(sim.nav.blocked(hero.pos, hero.radius)).toBe(false);
+    // Keep pushing in the same direction: the unit should round the tower
+    // along its rim instead of creeping one pixel and sticking.
+    for (let i = 0; i < 18; i++) {
+      sim.debugAdvance(1 / 30);
+      expect(sim.nav.blocked(hero.pos, hero.radius)).toBe(false);
+    }
+    expect(Math.hypot(hero.pos.x - before.x, hero.pos.z - before.z)).toBeGreaterThan(1.2);
+  });
+
   it('stun/root stop movement and slow reduces speed', () => {
     const sim = makeSim();
     const hero = sim.getPlayer();

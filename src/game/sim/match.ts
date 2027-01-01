@@ -3536,7 +3536,7 @@ export class MatchSimulation implements MatchSimulationApi {
       if (hasStatusKind(hero, 'root')) return;
       const step = hero.stats.moveSpeed * dt;
       const dest = { x: hero.pos.x + hero.moveDir.x * step, z: hero.pos.z + hero.moveDir.z * step };
-      this.moveUnitTo(hero, dest.x, dest.z, angleOf(hero.moveDir));
+      this.moveUnitWithSlide(hero, dest.x, dest.z, angleOf(hero.moveDir));
       return;
     }
 
@@ -3574,7 +3574,12 @@ export class MatchSimulation implements MatchSimulationApi {
     if (hasStatusKind(hero, 'root')) return;
     if (hero.moveDir) {
       const step = hero.stats.moveSpeed * dt;
-      this.moveUnitTo(hero, hero.pos.x + hero.moveDir.x * step, hero.pos.z + hero.moveDir.z * step, angleOf(hero.moveDir));
+      this.moveUnitWithSlide(
+        hero,
+        hero.pos.x + hero.moveDir.x * step,
+        hero.pos.z + hero.moveDir.z * step,
+        angleOf(hero.moveDir),
+      );
     } else if (allowPath && hero.movePath && hero.movePath.length > 0) {
       this.followPath(hero, dt);
     }
@@ -3657,7 +3662,7 @@ export class MatchSimulation implements MatchSimulationApi {
     this.moveUnitTo(unit, unit.pos.x + (dx / d) * step, unit.pos.z + (dz / d) * step, Math.atan2(dz, dx));
   }
 
-  /** Moves a unit toward a candidate position with simple collision sliding. */
+  /** Moves a unit toward a candidate position with simple axis collision sliding. */
   private moveUnitTo(unit: Unit, nx: number, nz: number, facing: number): boolean {
     const r = unit.radius;
     // Untargetable units still collide with terrain; no special-case needed.
@@ -3678,6 +3683,24 @@ export class MatchSimulation implements MatchSimulationApi {
       return true;
     }
     return false;
+  }
+
+  /**
+   * Direct-steering movement (WASD / arrows): slide along a blocking rock,
+   * wall or rim by keeping the movement component tangent to the obstacle.
+   * Path-following, minions and bots keep the cheaper axis fallback above.
+   */
+  private moveUnitWithSlide(unit: Unit, nx: number, nz: number, facing: number): boolean {
+    const from = { x: unit.pos.x, z: unit.pos.z };
+    // Untargetable units still collide with terrain; no special-case needed.
+    const next = this.nav.moveWithSlide(from, { x: nx, z: nz }, unit.radius);
+    const dx = next.x - from.x;
+    const dz = next.z - from.z;
+    if (Math.hypot(dx, dz) < 1e-6) return false;
+    unit.pos.x = next.x;
+    unit.pos.z = next.z;
+    unit.facing = facing;
+    return true;
   }
 
   // ---- Dash & channel advancement -------------------------------------------

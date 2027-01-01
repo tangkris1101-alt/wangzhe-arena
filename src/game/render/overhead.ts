@@ -12,11 +12,15 @@ import type {
 /**
  * Minimal per-entity state the renderer exposes to the overhead HUD.
  * `overheadY` is the world-space height (model top + a small gap) that the
- * screen-space nameplate is anchored to.
+ * screen-space nameplate is anchored to. `group.position` is deliberately the
+ * rendered (interpolated) model position instead of the raw simulation
+ * position, so names follow the same smooth motion as the 3D units rather than
+ * stepping at the 30 Hz simulation rate.
  */
 export interface OverheadAnchor {
   visible: boolean;
   overheadY: number;
+  group: { position: { x: number; z: number } };
 }
 
 type OverheadKind = 'minion' | 'monster' | 'tower' | 'crystal' | 'hero';
@@ -113,6 +117,8 @@ export class OverheadUI {
   private height = 1;
   private dpr = 1;
   private uiScale = 1;
+  /** Device pixels per base canvas unit (DPR × UI scale). */
+  private renderScale = 1;
   private disposed = false;
 
   constructor(host: HTMLElement) {
@@ -137,6 +143,7 @@ export class OverheadUI {
     // Follow the viewport like a game HUD, but never let labels get smaller
     // than a readable size on compact windows.
     this.uiScale = Math.max(0.92, Math.min(2, Math.min(this.width / 1440, this.height / 900)));
+    this.renderScale = this.dpr * this.uiScale;
     this.canvas.width = Math.max(1, Math.round(this.width * this.dpr));
     this.canvas.height = Math.max(1, Math.round(this.height * this.dpr));
     this.clear();
@@ -146,6 +153,18 @@ export class OverheadUI {
     if (this.disposed) return;
     this.ctx.setTransform(1, 0, 0, 1, 0, 0);
     this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
+  }
+
+  /** Snap a base-space coordinate to a whole physical (device) pixel. */
+  private snap(value: number): number {
+    const unit = this.renderScale;
+    return Math.round(value * unit) / unit;
+  }
+
+  /** Round a base-space font size so its physical size is a whole pixel. */
+  private fontPx(size: number): number {
+    const unit = this.renderScale;
+    return Math.max(1, Math.round(size * unit)) / unit;
   }
 
   render(
@@ -170,10 +189,16 @@ export class OverheadUI {
     const push = (entity: OverheadEntity, kind: OverheadKind, priority: number): void => {
       const view = views.get(entity.id);
       if (!view || !view.visible) return;
-      const point = camera.worldToScreen(entity.pos, view.overheadY);
+      // Anchor to the interpolated 3D model, not the raw 30 Hz sim position.
+      const anchor = view.group.position;
+      const point = camera.worldToScreen({ x: anchor.x, z: anchor.z }, view.overheadY);
       if (!point.visible) return;
-      const x = point.x / scale;
-      const y = point.y / scale;
+      // Snap the whole nameplate to the physical pixel grid. Canvas text is
+      // re-rasterised every frame; half-pixel anchors make glyphs shimmer and
+      // look blurred while a unit moves. On-screen movement still stays smooth
+      // because the anchor itself follows the interpolated model position.
+      const x = this.snap(point.x / scale);
+      const y = this.snap(point.y / scale);
       // Labels extend upward and sideways; keep a generous margin so names
       // entering from the edge are not clipped prematurely.
       if (x < -90 || x > baseW + 90 || y < -70 || y > baseH + 70) return;
@@ -605,15 +630,17 @@ export class OverheadUI {
     ctx.fillStyle = ring;
     ctx.fill();
 
-    ctx.font = `700 ${digits.length >= 2 ? r * 0.96 : r * 1.08}px ${NUM_FONT}`;
+    ctx.font = `700 ${this.fontPx(digits.length >= 2 ? r * 0.96 : r * 1.08)}px ${NUM_FONT}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.lineJoin = 'round';
     ctx.strokeStyle = 'rgba(0, 0, 0, 0.72)';
     ctx.lineWidth = 2.2;
-    ctx.strokeText(digits, cx, cy + 0.7);
+    const tx = this.snap(cx);
+    const ty = this.snap(cy + 0.7);
+    ctx.strokeText(digits, tx, ty);
     ctx.fillStyle = isSelf ? '#fff8e8' : '#f4f2eb';
-    ctx.fillText(digits, cx, cy + 0.7);
+    ctx.fillText(digits, tx, ty);
   }
 
   private drawLabel(
@@ -627,20 +654,19 @@ export class OverheadUI {
   ): void {
     if (!text) return;
     const ctx = this.ctx;
+    const sx = this.snap(x);
+    const sy = this.snap(baselineY);
     ctx.save();
     ctx.globalAlpha = alpha;
-    ctx.font = `${weight} ${size}px ${BODY_FONT}`;
+    ctx.font = `${weight} ${this.fontPx(size)}px ${BODY_FONT}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'alphabetic';
     ctx.lineJoin = 'round';
     ctx.strokeStyle = 'rgba(2, 6, 11, 0.92)';
     ctx.lineWidth = Math.max(2.2, size * 0.24);
-    ctx.strokeText(text, x, baselineY);
-    ctx.shadowColor = 'rgba(0, 0, 0, 0.6)';
-    ctx.shadowBlur = 3;
-    ctx.shadowOffsetY = 1;
+    ctx.strokeText(text, sx, sy);
     ctx.fillStyle = color;
-    ctx.fillText(text, x, baselineY);
+    ctx.fillText(text, sx, sy);
     ctx.restore();
   }
 

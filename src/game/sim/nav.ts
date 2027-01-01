@@ -81,6 +81,145 @@ export class NavGrid {
     return false;
   }
 
+  /**
+   * Move a circle from `from` toward `to`, sliding along blocking surfaces
+   * instead of stopping dead. A blocked candidate is pushed out along the
+   * obstacle normal; the tangential component of the movement is kept, so the
+   * unit follows a wall/rim in the direction of input instead of axis-locking.
+   * Head-on movement has no tangent component and therefore stops naturally.
+   *
+   * Short substeps keep the tangent accurate on curved obstacles and prevent
+   * tunnelling through the base wall. If `from` is valid, the returned point
+   * is guaranteed not to be blocked.
+   */
+  moveWithSlide(from: Vec2, to: Vec2, radius = 0.8): Vec2 {
+    if (
+      !Number.isFinite(from.x) ||
+      !Number.isFinite(from.z) ||
+      !Number.isFinite(to.x) ||
+      !Number.isFinite(to.z)
+    ) {
+      return { x: from.x, z: from.z };
+    }
+    const dx = to.x - from.x;
+    const dz = to.z - from.z;
+    const dist = Math.hypot(dx, dz);
+    if (dist < 1e-7) return { x: from.x, z: from.z };
+    if (!this.blocked(to, radius)) return { x: to.x, z: to.z };
+
+    const steps = Math.max(1, Math.ceil(dist / 0.12));
+    const stepX = dx / steps;
+    const stepZ = dz / steps;
+    let px = from.x;
+    let pz = from.z;
+
+    for (let s = 0; s < steps; s++) {
+      let cx = px + stepX;
+      let cz = pz + stepZ;
+      let resolved = !this.blocked({ x: cx, z: cz }, radius);
+      // Resolve the deepest overlapping collider first, then re-check: this
+      // handles curved rims and corners without sticking to the first contact.
+      for (let attempt = 0; !resolved && attempt < 6; attempt++) {
+        const contacts = this.blockingContacts({ x: cx, z: cz }, radius, stepX, stepZ);
+        if (contacts.length === 0) {
+          resolved = true;
+          break;
+        }
+        let deepest = contacts[0];
+        for (const contact of contacts) {
+          if (contact.depth > deepest.depth) deepest = contact;
+        }
+        cx += deepest.nx * (deepest.depth + 1e-4);
+        cz += deepest.nz * (deepest.depth + 1e-4);
+        resolved = !this.blocked({ x: cx, z: cz }, radius);
+      }
+      if (!resolved || this.blocked({ x: cx, z: cz }, radius)) break;
+      if (Math.hypot(cx - px, cz - pz) < 1e-5) break;
+      px = cx;
+      pz = cz;
+    }
+
+    // Never end a step inside a collider (e.g. if a caller started blocked).
+    if (!this.blocked(from, radius) && this.blocked({ x: px, z: pz }, radius)) {
+      return { x: from.x, z: from.z };
+    }
+    return { x: px, z: pz };
+  }
+
+  /**
+   * Overlapping contacts for a circle at `pos`: each normal points away from
+   * the collider into free space, and `depth` is the penetration distance.
+   * Mirrors `blocked()` for bounds, both base walls, static obstacles and
+   * living dynamic blockers.
+   */
+  private blockingContacts(
+    pos: Vec2,
+    radius: number,
+    stepX = 0,
+    stepZ = 0,
+  ): { nx: number; nz: number; depth: number }[] {
+    const contacts: { nx: number; nz: number; depth: number }[] = [];
+    if (pos.x < PLAYABLE_BOUNDS.minX + radius) {
+      contacts.push({ nx: 1, nz: 0, depth: PLAYABLE_BOUNDS.minX + radius - pos.x });
+    } else if (pos.x > PLAYABLE_BOUNDS.maxX - radius) {
+      contacts.push({ nx: -1, nz: 0, depth: pos.x - (PLAYABLE_BOUNDS.maxX - radius) });
+    }
+    if (pos.z < PLAYABLE_BOUNDS.minZ + radius) {
+      contacts.push({ nx: 0, nz: 1, depth: PLAYABLE_BOUNDS.minZ + radius - pos.z });
+    } else if (pos.z > PLAYABLE_BOUNDS.maxZ - radius) {
+      contacts.push({ nx: 0, nz: -1, depth: pos.z - (PLAYABLE_BOUNDS.maxZ - radius) });
+    }
+
+    for (const team of ['blue', 'red'] as const) {
+      const cx = team === 'blue' ? -64 : 64;
+      const cz = team === 'blue' ? 64 : -64;
+      const dx = pos.x - cx;
+      const dz = pos.z - cz;
+      const d = Math.hypot(dx, dz);
+      const inner = BASE_WALL_RADIUS - BASE_WALL_THICKNESS - radius;
+      const outer = BASE_WALL_RADIUS + BASE_WALL_THICKNESS + radius;
+      if (d >= inner && d <= outer && !isInBaseGate(pos, team)) {
+        if (d > 1e-6) {
+          // Push to the nearer rim: outward from the outer half, inward from
+          // the inner half. Either way the tangential motion is preserved.
+          if (d >= BASE_WALL_RADIUS) {
+            contacts.push({ nx: dx / d, nz: dz / d, depth: outer - d });
+          } else {
+            contacts.push({ nx: -dx / d, nz: -dz / d, depth: d - inner });
+          }
+        } else {
+          contacts.push({ nx: 1, nz: 0, depth: outer });
+        }
+      }
+    }
+
+    const addCircle = (cx: number, cz: number, collisionRadius: number): void => {
+      const dx = pos.x - cx;
+      const dz = pos.z - cz;
+      const d = Math.hypot(dx, dz);
+      if (d >= collisionRadius) return;
+      if (d > 1e-6) {
+        contacts.push({ nx: dx / d, nz: dz / d, depth: collisionRadius - d });
+      } else {
+        const len = Math.hypot(stepX, stepZ);
+        contacts.push({
+          nx: len > 1e-6 ? -stepX / len : 1,
+          nz: len > 1e-6 ? -stepZ / len : 0,
+          depth: collisionRadius,
+        });
+      }
+    };
+    for (const o of OBSTACLES) {
+      if (!o.blocking) continue;
+      addCircle(o.pos.x, o.pos.z, o.radius + radius);
+    }
+    for (const b of this.blockers) {
+      if (!b.alive) continue;
+      addCircle(b.pos.x, b.pos.z, b.radius + radius);
+    }
+    return contacts;
+  }
+
   /** Grid variant used while building the static walkability bitmap. */
   private blockedForGrid(pos: Vec2): boolean {
     if (pos.x < PLAYABLE_BOUNDS.minX + CLEARANCE || pos.x > PLAYABLE_BOUNDS.maxX - CLEARANCE) return true;
