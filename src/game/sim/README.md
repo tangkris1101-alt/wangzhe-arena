@@ -80,6 +80,7 @@ const snap = sim.getSnapshot(); // 只读快照（深拷贝）
 - 普攻可暴击（`critDamage` 为乘数，默认 1.5；无尽 +0.1）；技能不暴击。
 - 吸血：物理伤害（普攻与技能）× `lifesteal`（泣血之刃 15%）；对建筑无效。
 - 护盾在防御减伤之后吸收；`shieldPower` 放大施加的护盾；`healPower` 放大治疗。
+- 持续回复（泉水 `fountainHealPct=7%/s`、自然 `hpRegen`、霸者重装脱战 `1% maxHp/s`）在 `updateUnitTimers` 中按 tick 加血，实际恢复量累计后每 `MATCH.regenFloatInterval`（1s）发出一次 `regen` 事件用于 `+N` 飘字；`regen` 不产生 `heal` 事件、不播放治疗音效、不计入 `healingDone`，满血/接近满血（累计 < 0.5）不发事件。
 - 减伤：`damageTakenPct`（主宰 +10% 等）+ 廉颇施法/冲刺/引导 20% + 韩信 E 30%，
   加法叠加后封顶 90%；增伤：`damageDealtPct`（暴君 12%、主宰 10%、破军残血 20%）。
 - 控制：`stun/knockup/charm/root/silence/taunt/slow`；坚韧（`tenacity`）缩短控制时长（上限 80%）。
@@ -151,11 +152,12 @@ const snap = sim.getSnapshot(); // 只读快照（深拷贝）
 ## 事件
 
 `drainEvents()` 按发生顺序返回 `SimEvent[]` 并清空。覆盖 `types.ts` 的全部事件类型
-（damage/heal/shield/status/basicAttack/skillCast/skillFail/projectileSpawn/projectileHit/aoe/dash/death/respawn/
+（damage/heal/regen/shield/status/basicAttack/skillCast/skillFail/projectileSpawn/projectileHit/aoe/dash/death/respawn/
 towerShot/towerDestroyed/crystalDestroyed/kill/assist/levelUp/itemBought/itemSold/gold/xp/recallStart/recallCancel/
 recallComplete/buff/announcement/matchEnd/sfx/ping/minionSpawn/monsterSpawn/monsterKilled/surrender）。
 
 - `damage.rawAmount` 为防御/增减伤之前的数值（含暴击倍率）；`amount` 为实际 HP 损失；`absorbed` 为护盾吸收。
+- `regen.amount` 为本聚合窗口实际恢复的 HP（`pos` 为英雄当前位置）；它只驱动飘字，不改变 `heal` 事件的既有消费方（SFX 音效、`healingDone`、复活甲等）。
 - `gold.amount` 正为获得、负为消费（购买），`total` 为变化后的 `hero.gold`；`xp.amount` 为本次获得经验。
 - `teamBuffs` 为剩余秒数；`bosses` 给出存活/重生倒计时/下次刷新时间。
 - 怪物普攻的 `basicAttack.team` 取「目标的对立方」以便渲染通用处理；怪物技能使用 `aoe`/`damage` 事件。

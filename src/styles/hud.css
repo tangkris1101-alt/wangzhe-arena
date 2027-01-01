@@ -6,7 +6,13 @@
   --blue: #4f9bff;
   --red-team: #ff6262;
   --map-size: clamp(190px, 15.4vw, 252px);
-  --console-w: clamp(800px, 59vw, 960px);
+  --console-w: clamp(500px, 39vw, 610px);
+  /* 右下技能区：Q/E/R/F 围绕普攻键沿四分之一圆弧排布（王者式布局）。 */
+  --skill-size: 54px;
+  --attack-size: 74px;
+  --wheel-r: 118px;
+  --passive-size: 36px;
+  --wheel-size: calc(var(--attack-size) / 2 + var(--wheel-r) + var(--skill-size) / 2);
   pointer-events: none;
   overflow: hidden;
 }
@@ -1216,7 +1222,8 @@
   z-index: 24;
   translate: -50% 0;
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-columns: auto auto;
+  justify-content: space-between;
   align-items: center;
   gap: clamp(8px, 0.9vw, 16px);
   width: var(--console-w);
@@ -1246,7 +1253,7 @@
   align-items: center;
   gap: 9px;
   flex: 0 0 auto;
-  width: clamp(250px, 21vw, 296px);
+  width: clamp(212px, 16vw, 248px);
   min-width: 0;
 }
 
@@ -1415,14 +1422,6 @@
   transition: width 0.16s linear;
 }
 
-.dsh-ui-root .hc-bar__ticks {
-  position: absolute;
-  inset: 0;
-  z-index: 3;
-  background-image: repeating-linear-gradient(90deg, transparent 0, transparent calc(12.5% - 1px), rgba(0, 0, 0, 0.4) calc(12.5% - 1px), rgba(0, 0, 0, 0.4) 12.5%);
-  pointer-events: none;
-}
-
 .dsh-ui-root .hc-bar__text {
   position: absolute;
   inset: 0;
@@ -1440,46 +1439,6 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-}
-
-.dsh-ui-root .hc-bar--hp {
-  height: 16px;
-}
-
-.dsh-ui-root .hc-bar--hp .hc-bar__fill {
-  background: linear-gradient(180deg, #9bf9ae 0%, #46cb6d 46%, #1f8f45 100%);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.42), 0 0 12px rgba(80, 220, 120, 0.35);
-}
-
-.dsh-ui-root .hc-bar--hp.is-low .hc-bar__fill {
-  background: linear-gradient(180deg, #ffa294 0%, #e5483f 48%, #a3211f 100%);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), 0 0 12px rgba(255, 90, 80, 0.45);
-}
-
-.dsh-ui-root .hc-bar__shield {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: 100%;
-  z-index: 2;
-  width: 0%;
-  border-radius: 0 4px 4px 0;
-  background: linear-gradient(180deg, #eefaff, #93deff 55%, #4aa8d8);
-  box-shadow: 0 0 10px rgba(150, 230, 255, 0.65);
-  transition: width 0.16s linear, left 0.16s linear;
-}
-
-.dsh-ui-root .hc-bar--mp {
-  height: 12px;
-}
-
-.dsh-ui-root .hc-bar--mp .hc-bar__fill {
-  background: linear-gradient(180deg, #9adaff 0%, #3f92ea 48%, #255fb8 100%);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), 0 0 10px rgba(80, 160, 255, 0.3);
-}
-
-.dsh-ui-root .hc-bar--mp .hc-bar__text {
-  font-size: 9.5px;
 }
 
 .dsh-ui-root .hc-bar--xp {
@@ -1554,15 +1513,32 @@
   color: var(--bc, #e8c477);
 }
 
-/* middle: skills */
+/* right-bottom: skill wheel — Q/E/R/F on a quarter arc around the attack key */
+
+.dsh-ui-root .hud-skillwheel {
+  position: absolute;
+  right: 14px;
+  bottom: 14px;
+  z-index: 25;
+  width: var(--wheel-size);
+  height: var(--wheel-size);
+  pointer-events: none;
+}
 
 .dsh-ui-root .hc-skills {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: clamp(5px, 0.48vw, 8px);
-  min-width: 0;
-  padding: 7px 0 8px;
+  position: relative;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.dsh-ui-root .hc-skills::before {
+  content: '';
+  position: absolute;
+  inset: -18px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 72% 72%, rgba(4, 10, 20, 0.58), rgba(4, 10, 20, 0.24) 54%, transparent 74%);
+  pointer-events: none;
 }
 
 .dsh-ui-root .hc-ability {
@@ -1829,6 +1805,60 @@
   filter: none;
 }
 
+.dsh-ui-root .hc-skills .hc-ability {
+  position: absolute;
+  width: var(--skill-size);
+  height: var(--skill-size);
+}
+
+.dsh-ui-root .hc-skills .hc-passive {
+  left: 0;
+  top: 0;
+  width: var(--passive-size);
+  height: var(--passive-size);
+}
+
+.dsh-ui-root .hc-skills .hc-ability__emblem .emblem {
+  font-size: calc(var(--skill-size) * 0.36);
+}
+
+.dsh-ui-root .hc-skills .hc-passive .hc-ability__emblem .emblem {
+  font-size: calc(var(--passive-size) * 0.36);
+}
+
+.dsh-ui-root .hc-skills .hc-ability__pips {
+  bottom: 3px;
+  padding: 2px 4px;
+}
+
+.dsh-ui-root .hc-skills .hc-ability__plus {
+  top: -9px;
+  right: auto;
+  left: 50%;
+  translate: -50% 0;
+}
+
+/* 普攻在右下角，一技能在左、二技能左上、三技能上方、四技能正上（逆时针弧线）。 */
+.dsh-ui-root .hc-skill[data-hud-skill="0"] {
+  left: 0;
+  top: var(--wheel-r);
+}
+
+.dsh-ui-root .hc-skill[data-hud-skill="1"] {
+  left: calc(var(--wheel-r) * 0.134);
+  top: calc(var(--wheel-r) * 0.5);
+}
+
+.dsh-ui-root .hc-skill[data-hud-skill="2"] {
+  left: calc(var(--wheel-r) * 0.5);
+  top: calc(var(--wheel-r) * 0.134);
+}
+
+.dsh-ui-root .hc-skill[data-hud-skill="3"] {
+  left: var(--wheel-r);
+  top: 0;
+}
+
 .dsh-ui-root .hc-attack {
   position: relative;
   flex: none;
@@ -1899,6 +1929,24 @@
   border: 1px solid rgba(232, 196, 119, 0.4);
   white-space: nowrap;
   pointer-events: none;
+}
+
+.dsh-ui-root .hc-skills .hc-attack {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  margin-left: 0;
+  width: var(--attack-size);
+  height: var(--attack-size);
+}
+
+.dsh-ui-root .hc-skills .hc-attack__body .ico {
+  width: calc(var(--attack-size) * 0.27);
+  height: calc(var(--attack-size) * 0.27);
+}
+
+.dsh-ui-root .hc-skills .hc-attack__body em {
+  font-size: calc(var(--attack-size) * 0.13);
 }
 
 /* right: items + economy */
@@ -2312,8 +2360,8 @@
 
 .dsh-ui-root .hud-aim {
   position: absolute;
-  right: 268px;
-  bottom: calc(100% + 8px);
+  right: 0;
+  bottom: calc(100% + 10px);
   z-index: 3;
   display: inline-flex;
   align-items: center;
@@ -2552,8 +2600,8 @@
 
 .dsh-ui-root .hud-hints {
   position: absolute;
-  right: 14px;
-  bottom: 14px;
+  left: 14px;
+  bottom: calc(var(--map-size) + 62px);
   z-index: 20;
   display: flex;
   flex-wrap: wrap;
@@ -2594,13 +2642,17 @@
 
 @media (max-width: 1366px) {
   .dsh-ui-root .screen-game {
-    --console-w: 782px;
+    --console-w: 500px;
+    --skill-size: 48px;
+    --attack-size: 64px;
+    --wheel-r: 102px;
+    --passive-size: 32px;
   }
   .dsh-ui-root .hc-cs {
     display: none;
   }
   .dsh-ui-root .hc-left {
-    width: 244px;
+    width: 212px;
   }
   .dsh-ui-root .hc-portrait {
     width: 52px;
@@ -2646,9 +2698,22 @@
   .dsh-ui-root .hud-minimap {
     left: 12px;
   }
+  .dsh-ui-root .hud-skillwheel {
+    right: 12px;
+    bottom: 12px;
+  }
+  .dsh-ui-root .hud-hints {
+    left: 12px;
+  }
 }
 
 @media (max-height: 780px) {
+  .dsh-ui-root .screen-game {
+    --skill-size: 46px;
+    --attack-size: 62px;
+    --wheel-r: 98px;
+    --passive-size: 30px;
+  }
   .dsh-ui-root .hud-topbar {
     top: 8px;
     height: 56px;
@@ -2682,9 +2747,9 @@
   .dsh-ui-root .hc-left {
     gap: 8px;
   }
-  .dsh-ui-root .hc-skills {
-    padding: 6px 0 7px;
-    gap: 5px;
+  .dsh-ui-root .hud-skillwheel {
+    right: 12px;
+    bottom: 10px;
   }
   .dsh-ui-root .hud-minimap {
     bottom: 10px;
@@ -2692,8 +2757,8 @@
     padding: 6px 7px 7px;
   }
   .dsh-ui-root .hud-hints {
-    bottom: 10px;
-    right: 12px;
+    left: 12px;
+    bottom: calc(var(--map-size) + 55px);
   }
   .dsh-ui-root .hud-ping {
     bottom: 134px;
@@ -2724,7 +2789,11 @@
 @media (min-width: 1700px) {
   .dsh-ui-root .screen-game {
     --map-size: 262px;
-    --console-w: 1060px;
+    --console-w: 640px;
+    --skill-size: 60px;
+    --attack-size: 82px;
+    --wheel-r: 128px;
+    --passive-size: 40px;
   }
   .dsh-ui-root .hud-topbar {
     top: 14px;
@@ -2843,7 +2912,7 @@
     border-radius: 15px;
   }
   .dsh-ui-root .hc-left {
-    width: 318px;
+    width: 248px;
     gap: 11px;
   }
   .dsh-ui-root .hc-portrait {
@@ -2878,20 +2947,8 @@
   .dsh-ui-root .hc-vitals {
     gap: 4px;
   }
-  .dsh-ui-root .hc-bar {
-    height: 17px;
-  }
-  .dsh-ui-root .hc-bar--hp {
-    height: 19px;
-  }
-  .dsh-ui-root .hc-bar--mp {
-    height: 14px;
-  }
-  .dsh-ui-root .hc-bar__text {
-    font-size: 12px;
-  }
-  .dsh-ui-root .hc-bar--mp .hc-bar__text {
-    font-size: 10.5px;
+  .dsh-ui-root .hc-bar--xp {
+    height: 5px;
   }
   .dsh-ui-root .hc-buff {
     font-size: 10.5px;
@@ -2904,35 +2961,6 @@
     font-size: 10px;
   }
   .dsh-ui-root .hc-buff em {
-    font-size: 10px;
-  }
-  .dsh-ui-root .hc-skills {
-    gap: 10px;
-    padding: 8px 0 9px;
-  }
-  .dsh-ui-root .hc-ability {
-    width: 56px;
-    height: 56px;
-  }
-  .dsh-ui-root .hc-ability__emblem .emblem {
-    font-size: 21px;
-  }
-  .dsh-ui-root .hc-passive {
-    width: 42px;
-    height: 42px;
-  }
-  .dsh-ui-root .hc-passive .hc-ability__emblem .emblem {
-    font-size: 15px;
-  }
-  .dsh-ui-root .hc-attack {
-    width: 60px;
-    height: 60px;
-  }
-  .dsh-ui-root .hc-attack__body .ico {
-    width: 20px;
-    height: 20px;
-  }
-  .dsh-ui-root .hc-attack__body em {
     font-size: 10px;
   }
   .dsh-ui-root .hc-ability__key {
@@ -2948,10 +2976,6 @@
   .dsh-ui-root .hc-ability__cost {
     font-size: 10.5px;
     height: 17px;
-  }
-  .dsh-ui-root .hc-ability__pips {
-    bottom: -11px;
-    padding: 2px 6px;
   }
   .dsh-ui-root .hc-ability__pips i {
     width: 6px;
@@ -2990,8 +3014,8 @@
     font-size: 10px;
   }
   .dsh-ui-root .hud-hints {
-    right: 16px;
-    bottom: 16px;
+    left: 16px;
+    bottom: calc(var(--map-size) + 70px);
     width: 236px;
     padding: 9px 11px;
     gap: 5px 9px;
@@ -3005,6 +3029,10 @@
     min-width: 19px;
     font-size: 10px;
     padding: 0 5px;
+  }
+  .dsh-ui-root .hud-skillwheel {
+    right: 16px;
+    bottom: 16px;
   }
   .dsh-ui-root .hud-banner {
     top: 19%;

@@ -1,7 +1,7 @@
 # 架构设计 · Architecture
 
 > **项目**：王者峡谷 · 重燃（Honor Arena: Reforged）— 5v5 网页 MOBA 复刻，非官方同人学习项目  
-> **文档版本**：v1.3（2026-12-31）· 对应代码快照：`src/` 91 个 TS（56,722 行，含 742 行自动生成图标数据）+ 9 个 CSS（11,355 行），`tests/` 3,874 行  
+> **文档版本**：v1.3.1（2027-01-01）· 对应代码快照：`src/` 92 个 TS（57,341 行，含 742 行自动生成图标数据）+ 9 个 CSS（11,390 行），`tests/` 4,615 行  
 > **权威基线**：若本文与代码不一致，以 `src/game/data/**`、`src/game/sim/**`、`src/main.ts` 为准。相关文档：[玩法设计](./game-design.md) · [美术方向](./art-direction.md) · [平衡](./balance.md) · [测试](./testing.md) · [部署](./deployment.md) · [路线图](./roadmap.md)
 
 ---
@@ -80,7 +80,7 @@ flowchart LR
     Flush -->|"SimEvent[]"| Renderer
     Flush -->|"SimEvent[]"| UI
     Flush -->|"SimEvent[]"| Audio
-    Flush -->|"damage / heal / shield / gold → 飘字"| UI
+    Flush -->|"damage / heal / regen / shield / gold → 飘字"| UI
     Loop -->|"快照 @80ms"| UI
     UI -->|"回调：onBuyItem / onRecall / onSurrender…"| Loop
     Renderer -->|"screenToWorld / pickEnemyAt"| Input
@@ -99,7 +99,7 @@ rAF(now)
  │   ├─ while accumulator >= 1/30 且 steps < 12 且 phase==='playing'：
  │   │      sim.step(1/30); ai.update(1/30); accumulator -= 1/30
  │   ├─ 若 accumulator > 24×1/30 则清零（防止长时间卡顿后追帧爆炸）
- │   ├─ flushEvents()                // 渲染器 / UI / 音频 / 伤害数字
+ │   ├─ flushEvents()                // 渲染器 / UI / 音频 / 伤害与回血数字
  │   └─ phase==='ended' → queueMatchEnd()（延迟 2.4s 展示结算）
  ├─ samplePerformance(now, paused)   // 开局 5s 后连续约 1.5s FPS<35 → 自动降一档画质
  ├─ 若比赛已结束且未展示：倒计时 MATCH_END_DELAY → finishMatch() → 结算界面
@@ -160,8 +160,8 @@ src/
 │  └─ demo.ts + demo.html     # 独立 UI 演示页（开发/历史截图用；生产入口与 CI 均不加载）
 ├─ styles/                    # main / host / menu / hero-select / hud / overlays / postgame / ui / demo
 └─ vite-env.d.ts
-tests/unit/{sim,ai,data,aim,lineup}.test.ts   # Vitest 113 项
-tests/e2e/game.spec.ts                    # Playwright 2 个用例（默认 SwiftShader；GPU 配置另有断言）
+tests/unit/{sim,ai,data,aim,lineup,healing,audio}.test.ts   # Vitest 125 项
+tests/e2e/{game,feedback}.spec.ts          # Playwright 3 个用例（默认 SwiftShader；GPU 配置另有断言）
 scripts/                                    # 截图 / 在线验证 / smoke / SwiftShader 与 GPU 基准
 .github/workflows/{ci,deploy}.yml
 ```
@@ -242,7 +242,7 @@ main.ts ── 组装以上全部；input / audio 为宿主服务
 
 | 类别 | 事件 |
 |---|---|
-| 战斗表现 | `damage`、`heal`、`shield`、`status`、`basicAttack`、`skillCast`、`skillFail`、`projectileSpawn`、`projectileHit`、`aoe`、`dash`、`towerShot`、`buff` |
+| 战斗表现 | `damage`、`heal`、`regen`、`shield`、`status`、`basicAttack`、`skillCast`、`skillFail`、`projectileSpawn`、`projectileHit`、`aoe`、`dash`、`towerShot`、`buff` |
 | 生命周期 | `death`、`respawn`、`towerDestroyed`、`crystalDestroyed`、`matchEnd`、`surrender`、`minionSpawn`、`monsterSpawn`、`monsterKilled` |
 | 成长与经济 | `kill`、`assist`、`levelUp`、`itemBought`、`itemSold`、`gold`、`xp` |
 | 回城 / 提示 | `recallStart`、`recallCancel`、`recallComplete`、`announcement`（v1.3 增加 `multiKill` / `streak` 两类）、`sfx`、`ping` |
@@ -254,10 +254,11 @@ main.ts ── 组装以上全部；input / audio 为宿主服务
 | `GameRenderer.handleEvents(events)` | 技能/弹道/命中特效、受击闪白、死亡动画、塔攻击、回城/Buff 光环、镜头震动；读取 `state` 同步位置/血量/等级/动作 |
 | `UIController.handleEvents(events)` → `HudScreen` | 击杀播报、连杀/一血、公告、塔/水晶/野怪事件、回城引导、低血量、升级、购买提示等 |
 | `AudioManager.handleEvents(events)` | `sfx` 事件 → 合成音效；经济/等级/击杀等 UI 音效由 UI 单独触发 |
-| `main.ts#spawnFloatingNumbers` | 将 `damage`/`heal`/`shield`/大额 `gold` 世界坐标投影到屏幕 → DOM 伤害数字（受“伤害数字”设置控制） |
+| `main.ts#spawnFloatingNumbers` | 将 `damage`/`heal`/`regen`/`shield`/大额 `gold` 世界坐标投影到屏幕 → DOM 伤害/回血数字（受“伤害数字”设置控制） |
 
 - 事件是**一次性、按序**的；表现层不做因果推断（如“击杀播报以 `kill` 事件为准”）。
 - `damage.rawAmount` 为防御/增减伤前数值（含暴击倍率），`amount` 为实际生命损失，`absorbed` 为护盾吸收；飘字用 `amount`/`absorbed`。
+- `regen` 是持续回血（泉水 7%/s、自然 `hpRegen`、霸者重装脱战 1%/s）按 `MATCH.regenFloatInterval`（1s）聚合后的事件，`amount` 为该窗口实际恢复的生命值（上限截断到 `maxHp`）；它只驱动绿色 `+N` 飘字，**不会**产生 `heal` 事件、治疗音效或计入 `healingDone`，满血/接近满血时不会发出 `+0`。
 - `sfx` 以事件注入模拟层（如 `emitSfx('towerDestroy', pos)`），使模拟层无需知道音频实现；`AudioManager` 自行做节流（同音效最短间隔）与声像/音量。
 
 ### 4.6 快照与 HUD 数据
@@ -354,12 +355,12 @@ AIController（controller.ts）
 - 实体与效果上限：每队存活小兵 45（`maxMinionsPerTeam`）、弹道 160、区域 80（生成时淘汰最旧）；`cleanup()` 每 tick 回收死亡小兵/失效弹道/失效区域。
 - 渲染：几何按 `(heroId, team)` 缓存；实例化批绘制草/花/碎石/树；静态阴影；低画质关闭 Bloom/阴影/点光并降分辨率、裁剪装饰与远处实体；HUD 80ms 节流；`World.update` 只驱动少量着色器时间/灯光呼吸。
 - AI：每帧 O(1) 计时；完整思考按难度 0.14–0.55s 间隔；团队协调器 ~0.3s；A* 由模拟层缓存（0.45s 重算 + 堵路侧移）。
-- 构建：`manualChunks` 将 `three` 拆为独立 chunk；`chunkSizeWarningLimit: 1800`；`build.target: 'es2022'`；生产无 sourcemap。v1.3.0 产物约 2.19 MB（120 模块；`three` 620.0 kB + 应用 JS 1,202.4 kB + CSS 206.7 kB + 头像 WebP 162.1 kB；JS+CSS gzip 约 574 kB）；其中图标内联使应用 JS 增加约 76.7 kB gzip，v1.2 推荐出装/HUD 辅助条增约 14 kB JS + 11.7 kB CSS，v1.3 瞄准/信号/目标面板/连杀再增约 13.8 kB JS + 4.3 kB CSS。
-- **GPU 基准**（`npm run bench:gpu`，RTX 3070 + ANGLE D3D11，Chromium headless，1440×900，16s 采样，固定 `autoQuality=0`）：首次基准为极致 55.52 fps / 18.0ms / 模拟 0.99×；完成 v1.0.1 优化后在空闲环境复测 **59.2–59.6 fps**（p95 16.7–16.8ms、模拟 1.00×）；v1.1.0 接入图标/头像后复测 **59.91 fps / 16.7ms / 1.00×**（1,231 calls / 1,462,442 三角）；v1.3.0 复测 **59.9 fps / 16.7ms / 1.00×**（1,231 calls / 1,462,291 三角、几何 2,054、纹理 88）。1080p 极致 56.46 fps、1440×900@2× 56.38 fps、均衡 55.84 fps、流畅 57.47 fps（前次）。整帧多 pass（含阴影/Bloom）约 1,246–1,258 draw calls / 147 万三角（high）、1,247 / 129 万（medium）、661–666 / 51 万（low）；`renderer.info` 的统计口径与单 pass 几何量不同。
+- 构建：`manualChunks` 将 `three` 拆为独立 chunk；`chunkSizeWarningLimit: 1800`；`build.target: 'es2022'`；生产无 sourcemap。v1.3.1 产物约 2.20 MB（121 模块；`three` 620.0 kB + 应用 JS 1,208.8 kB + CSS 207.3 kB + 头像 WebP 约 166 kB；JS+CSS gzip 约 577 kB）；其中图标内联使应用 JS 增加约 76.7 kB gzip，v1.2 推荐出装/HUD 辅助条增约 14 kB JS + 11.7 kB CSS，v1.3 瞄准/信号/目标面板/连杀再增约 13.8 kB JS + 4.3 kB CSS，v1.3.0 之后（含头顶 2D 信息层、移动平滑、回血/暂停静音与 v1.3.1 技能弧/精简控制台）主 JS +6.38 kB（gzip +3.00 kB）、CSS +0.63 kB（gzip +0.10 kB）。
+- **GPU 基准**（`npm run bench:gpu`，RTX 3070 + ANGLE D3D11，Chromium headless，1440×900，16s 采样，固定 `autoQuality=0`）：首次基准为极致 55.52 fps / 18.0ms / 模拟 0.99×；完成 v1.0.1 优化后在空闲环境复测 **59.2–59.6 fps**（p95 16.7–16.8ms、模拟 1.00×）；v1.1.0 接入图标/头像后复测 **59.91 fps / 16.7ms / 1.00×**（1,231 calls / 1,462,442 三角）；v1.3.0 复测 **59.9 fps / 16.7ms / 1.00×**（1,231 calls / 1,462,291 三角、几何 2,054、纹理 88）；v1.3.1 复测 **59.92 fps / 16.7ms / 1.00×**（1,194 calls / 1,462,454 三角、几何 2,052、纹理 78）。1080p 极致 56.46 fps、1440×900@2× 56.38 fps、均衡 55.84 fps、流畅 57.47 fps（前次）。整帧多 pass（含阴影/Bloom）约 1,246–1,258 draw calls / 147 万三角（high）、1,247 / 129 万（medium）、661–666 / 51 万（low）；`renderer.info` 的统计口径与单 pass 几何量不同。
 - **启动、首波与跨区域优化**（RTX 3070 / 极致，空闲）：点击开始到可操作由约 7.8 秒无反馈冻结改为首局约 10–12 秒带进度加载（含全图实体预热；1440×900 实测 12.2s、4K 画布 11.3s）；复用渲染器后重开/大厅再开约 2.0 秒；0:10 首波卡顿由约 783ms（另有 0:20 约 200ms）降到单次约 50–83ms。v1.0.2 修复首次进入河道/红方基地/野区的 267–612ms 卡死：4K 画布瞬移遍历全图 60.2 fps、首帧后无 >40ms 长帧（修复前 45.9 fps、最长 612ms）。CPU Profile 显示冷启动 61.6% 时间在 `getProgramInfoLog`（着色器编译）。完整对比与实现见 [testing.md](./testing.md) §6.4。
 - **自适应画质**：开局 5 秒后每 0.5s 采样 `realFps`；连续 3 次 < 35 且页面可见、未暂停、自动监控开启时，按 high→medium→low 降一档，toast 告知并持久化设置；手动改画质后本局关闭自动监控；`?autoQuality=0` 关闭（基准脚本固定使用）。注意：只依据本机 FPS，无法识别远程桌面/后台抢占，自动降档可能由外部负载触发；未做 CI 断言（用 CDP CPU 节流手工验证）。
 - **软件渲染基准**（`node scripts/benchmark.mjs`，1440×900、SwiftShader、low）：优化前 1.66 fps / 帧耗时 602ms / 模拟速度 0.44×；优化后 **2.74–2.9 fps / 345–365ms / 0.92–0.94×**。软件渲染仍远低于真实 GPU，但回退路径可用，且模拟追帧接近实时。
-- **GPU 测试链路**：`npm run test:e2e:gpu` 通过 [`playwright.gpu.config.ts`](../../playwright.gpu.config.ts) 以 ANGLE 调用硬件 GPU，用例内断言 `WEBGL_debug_renderer_info` 不是 SwiftShader/llvmpipe；RTX 3070 上 2/2 通过（v1.3.0 最近 39.2s + 13.1s），并覆盖加载遮罩、重开与大厅再次开局；v1.1.0 起同时断言图标 SVG、英雄头像加载与全部导航/技能/商店页签图标；v1.2.0 起追加推荐出装、快捷/自动购买与自动普攻断言；v1.3.0 起追加瞄准/取消、信号与目标面板断言；耗时随冷编译/并发负载波动（约 0.5–2 分钟）。`--gpu` 基准若仍检测到软件渲染会以非零码失败。CI 的 GitHub 托管 runner 无 GPU，默认配置继续强制 SwiftShader 验证回退路径。
+- **GPU 测试链路**：`npm run test:e2e:gpu` 通过 [`playwright.gpu.config.ts`](../../playwright.gpu.config.ts) 以 ANGLE 调用硬件 GPU，用例内断言 `WEBGL_debug_renderer_info` 不是 SwiftShader/llvmpipe；RTX 3070 上 3/3 通过（v1.3.1 本轮 25.2s + 32.3s + 13.3s = 70.8s），并覆盖加载遮罩、重开与大厅再次开局；v1.1.0 起同时断言图标 SVG、英雄头像加载与全部导航/技能/商店页签图标；v1.2.0 起追加推荐出装、快捷/自动购买与自动普攻断言；v1.3.0 起追加瞄准/取消、信号与目标面板断言；v1.3.1 起追加 HUD 技能弧布局、持续回血 `+N` 与暂停静音断言；耗时随冷编译/并发负载波动（约 0.5–2 分钟）。`--gpu` 基准若仍检测到软件渲染会以非零码失败。CI 的 GitHub 托管 runner 无 GPU，默认配置继续强制 SwiftShader 验证回退路径（3 条用例本地 SwiftShader 约 4.7 分钟）。
 - 当前仍没有 CI FPS 门禁；可用 `getAppState().fps`/`loop`/`quality`/`loading`、DevTools 与基准脚本观测。完整 GPU 数据与命令见 [testing.md §6.2](./testing.md) 与 [scripts/README.md](../../scripts/README.md)。
 
 ### 6.5 加载、预热与跨局复用（v1.0.1 / v1.0.2）
@@ -381,7 +382,7 @@ AIController（controller.ts）
 | `ui/index.ts` `UIController` | 创建 `#dsh-ui-root`；管理 4 个屏幕（menu / heroSelect / game / postgame）与 3 个弹窗（settings / codex / guide）；汇总暂停（`isPaused() = 对局中 且（HUD 叠层 或 弹窗）打开`）；设置持久化；Toast；键盘路由（Esc 关闭弹窗/返回等）；工具提示解析。 |
 | `menu.ts` | 主菜单：标题、开始、图鉴、玩法说明、设置、右侧竖排诗句/印章、底部版本与非官方声明、菜单粒子（Canvas，遵守 `prefers-reduced-motion`）。 |
 | `heroSelect.ts` | 10 英雄列表、3D 预览宿主、分路/铭文/难度选择、阵容预览（`buildLineup` + “换一批” seed 递增）、技能/被动/属性条/推荐出装（1–6 顺序）/要诀；`getConfig()` 生成 `MatchConfig`（含 `autoAttack` / `autoBuy`）。 |
-| `hud.ts` | 顶栏（击杀/经济/时间/野怪倒计时）、小地图（含信号标记）、英雄头像/等级/血蓝/经验、被动与 4 技能（冷却、法力不足、层数、可升级提示、Ctrl 提示、**瞄准高亮**）、装备栏（6 格）、金币、商店/回城按钮、**辅助条（`[data-hud="toggle-auto-attack"]` 自动普攻开关 + `[data-hud="quick-buy"]` 推荐装快捷购买）**、**瞄准提示条 `.hud-aim`**、**敌方目标信息面板 `[data-hud-target]`**、操作提示（含 `G 信号`）、回城引导、阵亡遮罩、低血量遮罩、击杀/多杀/连杀播报、中央公告、伤害数字、Tooltip（含 `auto-attack` / `quick-buy` / `auto-buy` 解析）；小地图左/右键与 `contextmenu` 通过 `onPing` 发信号。 |
+| `hud.ts` | 顶栏（击杀/经济/时间/野怪倒计时）、小地图（含信号标记）、**底部精简控制台**（英雄头像/等级/名称与定位/KDA/补刀/**经验条**/增益、6 格装备、金币、商店/回城；v1.3.1 移除血蓝条与技能）、**右下技能弧 `.hud-skillwheel`**（被动与 4 技能：冷却、法力不足、层数、可升级提示、Ctrl 提示、**瞄准高亮**；普攻就绪环）、**辅助条（`[data-hud="toggle-auto-attack"]` 自动普攻开关 + `[data-hud="quick-buy"]` 推荐装快捷购买）**、**技能区上方瞄准提示条 `.hud-aim`**、**敌方目标信息面板 `[data-hud-target]`**、小地图上方操作提示（含 `G 信号`）、回城引导、阵亡遮罩、低血量遮罩、击杀/多杀/连杀播报、中央公告、伤害数字、Tooltip（含 `auto-attack` / `quick-buy` / `auto-buy` 解析）；小地图左/右键与 `contextmenu` 通过 `onPing` 发信号。 |
 | `hudShop.ts` | 商店面板：分类（全部/攻击/法术/防御/移动）、24 件卡片、金币/出售价/已购、购买与出售；右栏“推荐出装”（6 步顺序、已拥有/下一件/价格/缺额、`[data-shop-buy-next]` 一键购买、`[data-shop-toggle="auto-buy"]` 自动购买开关）+ “已购装备”出售；打开时暂停。 |
 | `hudScoreboard.ts` | 按住 Tab 的双方数据表。 |
 | `hudPause.ts` | Esc 暂停菜单：继续、设置、投降（二次确认）、返回大厅（二次确认）。 |
@@ -399,7 +400,7 @@ AIController（controller.ts）
 
 `createUI(options)` 接收回调并由宿主注入行为：`onStartMatch(config)`、`onRestart()`、`onReturnMenu()`、`onSettingsChange(settings)`、`onSurrender()`、`onPauseChange(paused)`、`onBuyItem(itemId)`、`onSellItem(slot)`、`onLevelUpSkill(slot)`、`onRecall()`、`onPing(pos, kind)`、`onHeroPreviewChange(heroId)`、`onScreenChange(screen)`、`onUiSound(name)`；宿主通过 `GameUI` 接口调用 `updateHud(snapshot)`、`updateMinimap(data)`、`handleEvents(events)`、`spawnDamageNumber(...)`、`showPostgame(...)`、`getSelectedConfig()`、`showScreen()`、`setAimState(state|null)`、`setHoveredEnemy(id|null)` 等。UI 自身不持有模拟实例，所有状态来自快照/事件。
 
-**暂停语义**：对局中只要商店、计分板（按住 Tab）、暂停菜单或弹窗任一打开，`ui.isPaused()` 为真；宿主停止模拟步进与输入，音乐压低至 35%，渲染 `dt=0`；关闭后恢复。`Escape` 优先关闭商店 → 关闭暂停 → 关闭弹窗；`P` 不受暂停菜单影响；`Tab` 在按住期间暂停。窗口失焦/隐藏自动收起计分板；页面隐藏自动打开暂停菜单。
+**暂停语义**：对局中只要商店、计分板（按住 Tab）、暂停菜单或弹窗任一打开，`ui.isPaused()` 为真；宿主停止模拟步进与输入，渲染 `dt=0`，并通过 `AudioManager.setMusicPaused(true)` **完全停止**背景音乐（清除音乐调度并断开音乐总线，已排程的延音也立即静音）；关闭后 `setMusicPaused(false)` 按当前情绪重建总线继续播放。暂停期间 SFX 与 UI 点击音仍可播放。`Escape` 优先关闭商店 → 关闭暂停 → 关闭弹窗；`P` 不受暂停菜单影响；`Tab` 在按住期间暂停。窗口失焦/隐藏自动收起计分板；页面隐藏自动打开暂停菜单；从暂停菜单返回大厅/投降时会先解除暂停，菜单音乐或结算音乐不会卡住。
 
 **设置项**（`DEFAULT_SETTINGS`）：`masterVolume 0.8`、`musicVolume 0.45`、`sfxVolume 0.8`、`quality 'high'`、`cameraShake true`、`autoLevel true`、`autoAttack true`、`autoBuy false`、`showDamageNumbers true`、`showFps false`、`difficulty 'normal'`；存储键 `wangzhe-arena:settings:v1`，另有 `tutorial:v1`、`record:v1` 预留。`storage.ts` 的布尔白名单已包含 `autoAttack` / `autoBuy`，旧设置自动按默认值补齐；`main.ts` 在 `startMatch` 与 `applySettings` 中把它们同步到模拟层（`setAutoAttack` / `setAutoBuy`）。
 
@@ -431,13 +432,28 @@ AIController（controller.ts）
 - **金币飘字**：`FLOATING_GOLD_REASONS`（`constants.ts`）列出应飘字的正金币来源；`main.spawnFloatingNumbers()` 对玩家匹配来源显示 `+N 金币`，排除被动/调试/购买。
 - **HUD 多杀播报**：`handleEvents` 的 `kill` 分支优先展示 `multiKill` 标签，其次 `streakTitle`/`streakTitleFor(streak)`；`announcement` 的 `multiKill` / `streak` 使用 `MULTI KILL` / `KILLING SPREE` kicker 与队伍配色，停留 2800 / 2500ms；音频对这两类公告播放 `announce`。
 
+### 7.6 王者式 HUD 技能弧（v1.3.1）
+
+- **DOM 结构**：`HudScreen` 模板把 `.hc-skills` 从 `.hud-console` 移出，与 `.hud-aim` 一起放入新的 `.hud-skillwheel`（`role="region" aria-label="技能与普攻"`）；`.hud-console` 改为两列（`grid-template-columns: auto auto; justify-content: space-between`），只保留 `.hc-left`（头像 + 身份/经验/增益）与 `.hc-right`（装备 + 经济/商店/回城）。辅助条 `.hud-assist` 仍锚定在控制台右上方。
+- **技能弧几何**：`.screen-game` 定义 `--skill-size`、`--attack-size`、`--wheel-r`、`--passive-size`，并由 `--wheel-size = attack/2 + wheel-r + skill/2` 得到方形技能区。普攻绝对定位在右下角；Q/E/R/F 的 `left/top` 按半径在 180°/210°/240°/270° 的余弦/正弦落在 0.134×r 与 0.5×r 的固定倍数上；被动在左上角。渲染时直接按数组顺序输出被动 + 4 技能 + 普攻，因此 `data-hud-skill` 槽位、事件委托、Tooltip 与升级逻辑完全不变。
+- **响应式**：>1366px 默认 54/74px、半径 118；≤1366px 48/64px、半径 102；高度 ≤780px 46/62px、半径 98；≥1700px 60/82px、半径 128（被动与普攻按比例）。技能区始终贴右下角（14/12/10/16px 边距）。攻击图标与文字大小由 `--attack-size` 计算，技能徽章字号由各自尺寸计算。
+- **精简控制台**：移除 `[data-hud-hpbar]`、`[data-hud-hpfill]`、`[data-hud-shieldfill]`、`[data-hud-mpfill]` 等血蓝条 DOM 与 `elHp*`/`elMp*` 引用；`updateVitals()` 只更新经验条与增益。生命/法力/护盾继续由屏幕空间头顶信息层（`overhead.ts`）与悬停目标面板显示；玩家精确数值仍在头像 Tooltip 的 `player-summary` 中。
+- **操作提示**：`.hud-hints` 从右下改为左下悬浮在小地图上方（`bottom: calc(var(--map-size) + 62/55/70px)` 随断点变化），宽度与字号不变，`renderHints()` 生成的 11 项键位提示未改。
+- **测试**：E2E 新增技能弧几何断言（四个技能须在普攻中心左上、彼此不重叠、按 Q→E→R→F 逆时针展开、F 与普攻同心）、`.hud-console` 不再含技能/血条/蓝条、操作提示位于小地图上方且不与控制台/技能区重叠；三档分辨率由 `artifacts/v14-hud-*.png` 人工巡检。
+
+### 7.7 回血数字与暂停静音
+
+- **回血 +N 飘字**：`heal` 事件（技能、被动、吸血、复活甲等）继续由 `main.spawnFloatingNumbers()` 以绿色 `+N` 显示；新增的持续回复（泉水 7% 最大生命/秒、自然 `hpRegen`、霸者重装脱战 1% 最大生命/秒）由 `MatchSimulation.updateUnitTimers()` 累计**实际**恢复的生命值，每 `MATCH.regenFloatInterval`（1s）发出一次 `regen` 事件，走同一条飘字路径。`regen` 只用于表现，不触发 `heal` 音效/事件、不计入 `healingDone`；满血或接近满血（聚合量 < 0.5）不发 `+0`；英雄死亡/回满时丢弃未满一周期的累计值，避免复活后补飘旧数字。既有恢复数值、`heal` 事件语义与测试断言均未改动。
+- **暂停静音**：`HonorArenaApp.handlePauseChange(paused)` 把 `ui.isPaused()` 直接传给 `AudioManager.setMusicPaused()`。暂停时 `stopMusic()` 清除 90ms 调度定时器并 `releaseMusicGain()` 断开音乐总线（延音最多 2.8s，必须断开而非仅停调度）；恢复时 `startMusic(musicMood)` 新建增益总线并从当前情绪重播。暂停前尚未解锁音频、暂停中切换情绪/修改音量、从暂停菜单返回大厅等边界均有处理（`setVolumes` 在暂停时只记忆音量；离开对局时暂停标志会被清除）。
+- **验证**：`tests/unit/healing.test.ts`（5）覆盖泉水/自然/霸者重装 `regen` 聚合计与不污染 `heal` 语义；`tests/unit/audio.test.ts`（4）用可观测音频图验证暂停断开音乐总线、SFX 可用、恢复重建与情绪记忆；`tests/e2e/feedback.spec.ts` 在真实对局中检查 `.dmg--heal` 与 Esc/商店/Tab/设置/返回大厅的音乐行为。
+
 ---
 
 ## 8. 音频（Web Audio）
 
 - **全合成**：`AudioManager` 使用 `OscillatorNode`、`BiquadFilter`、`GainNode`、噪声缓冲（1.2s）等合成 32 种 SFX（click/hover/error、attack/hit/skill、arrow/magic/sword/punch/fire/ice/lightning/explosion/heal/shield/stun/dash、tower/towerDestroy、death/levelUp/buy/coin/recall/respawn/boss/firstBlood/ping/victory/defeat/announce 等）与 4 种音乐情绪（menu / battle / victory / defeat）；不同英雄/技能按 `skillCast.color` 或类别选音色。
 - **解锁**：首次 `pointerdown`/`keydown`（或输入 `onGesture`）创建 `AudioContext` 并 `resume()`；未解锁时全部调用安全空转。
-- **混音**：master → music / sfx 总线；设置实时生效；暂停时音乐 ×0.35；胜利/失败切换音乐；页面卸载 `dispose()`。
+- **混音**：master → music / sfx 总线；设置实时生效；任何暂停状态（`ui.isPaused()`，含商店/计分板/设置弹窗）下 `setMusicPaused(true)` 清空调度器并 `disconnect()` 音乐总线，恢复时按当前 `musicMood` 重建总线与音量；`startMusic()` 切换情绪时也会重建音乐总线，避免旧情绪的延音串入新曲；胜利/失败切换音乐；页面卸载 `dispose()`。暂停时修改音量只更新记忆值，恢复后应用到新总线；SFX 总线保持连接。
 - **节流**：同音效最短间隔与多事件并发上限，避免兵线/团战刷屏爆音。UI 悬停/点击音效由 `onUiSound` 回调触发；`SimEvent.sfx` 驱动战斗音效。
 - 音频与模拟层完全解耦：模拟层只发 `sfx` 事件名，不引用 `audio.ts`。
 
@@ -513,13 +529,13 @@ AIController（controller.ts）
 | 技能全 1 级开局 | 无解锁等级门槛；F 仅 3 级 | 前期爆发更高、节奏更快；与官方成长曲线不同 |
 | 模拟层单文件较大 | `match.ts` ~4,800 行、`skills.ts` ~1,300 行 | 规则集中、便于保证一致性；后续可按职责拆分（伤害/经济/建筑/野区） |
 | 固定步长 1/30 | 模拟精度与性能折中；渲染位置用指数平滑跟随模拟位置（未用 `prevPos` 做严格插值，属可改进项） | 手感流畅；极低帧率下最多追 12 步（累加器上限 0.75s），超出后丢弃时间债；若需更细腻的 60fps 运动可改为 `prevPos→pos` 按累加器 alpha 插值 |
-| 构建体积 | 约 2.19 MB（three 620 kB + 应用 1.20 MB JS + 207 kB CSS + 162 kB 头像 WebP） | 静态托管可接受；图标内联 + 头像使首次下载增加约 240 kB（gzip 约 112 kB）；v1.2 推荐出装/HUD 辅助条增约 14 kB JS + 11.7 kB CSS；v1.3 瞄准/信号/目标面板/连杀再增约 13.8 kB JS + 4.3 kB CSS；后续可按需加载图标/模型或压缩资源 |
+| 构建体积 | 约 2.20 MB（three 620 kB + 应用 1.21 MB JS + 207 kB CSS + 166 kB 头像 WebP） | 静态托管可接受；图标内联 + 头像使首次下载增加约 240 kB（gzip 约 112 kB）；v1.2 推荐出装/HUD 辅助条增约 14 kB JS + 11.7 kB CSS；v1.3 瞄准/信号/目标面板/连杀再增约 13.8 kB JS + 4.3 kB CSS；v1.3.0 之后再增约 6.4 kB JS + 0.6 kB CSS（含头顶信息层、移动平滑、回血/暂停静音与 v1.3.1 HUD 改版）；后续可按需加载图标/模型或压缩资源 |
 | 首局编译 | 首次进入需编译并预热全图约 122 个着色器程序与 40 个实体视图，约 10–12 秒；重开复用缓存约 2 秒 | 已用加载遮罩与进度替代无反馈冻结，并消除首访新区域卡死；若需进一步缩短可合并材质/程序变体或做构建期着色器缓存 |
-| 软件渲染慢 | 默认 E2E 与截图依赖 SwiftShader | CI E2E 约 2–5 分钟（v1.3 本地 2.8m + 1.1m = 3.9m）、截图每张数秒；RTX 3070 GPU E2E 约 0.5–2 分钟（v1.3 最近 39.2s + 13.1s = 52.3 秒；受冷编译/并发负载影响）；可用 `npm run test:e2e:gpu` 在本地硬件验收 |
+| 软件渲染慢 | 默认 E2E 与截图依赖 SwiftShader | CI E2E 约 2–5 分钟（v1.3.1 本地 3 条 4.7m）、截图每张数秒；RTX 3070 GPU E2E 约 0.5–2 分钟（v1.3.1 最近 3 条约 70.8 秒；受冷编译/并发负载影响）；可用 `npm run test:e2e:gpu` 在本地硬件验收 |
 | GPU 不随 CI | GitHub 托管 runner 无 GPU；RTX 3070 的 GPU E2E/基准为本地实测 | CI 持续验证软件回退；真实硬件性能记录在 [testing.md](./testing.md) §6.2/§6.4；如需自动门禁需自托管 GPU runner |
 | 帧率对负载敏感 | 同机其它 GPU/CPU 任务或远程桌面串流可显著拉低 FPS；自适应降档只看应用 FPS | 基准需在空闲环境复测并注明负载；卡顿排查先看后台负载/远程环境；可用 `?autoQuality=0` 固定档位 |
 | Lint 告警 | 0 error / 38 warning（未使用变量等；随清理递减） | 不阻断 CI；可逐步清理 |
-| 测试范围 | 单测覆盖 sim/AI/数据/阵容/瞄准/称号（113 项）；E2E 2 条主流程（SwiftShader + 可选 GPU）；v1.1.0 图标/头像断言；v1.2.0 推荐出装/自动普攻断言；v1.3.0 瞄准/取消、信号、多杀、目标面板断言；RTX 3070 GPU 实测 | 图标审阅图与头像接触表为人工检查；视觉回归、跨浏览器、集显/移动端性能、长时间稳定性（20:00 突然死亡 → 水晶爆破的整局）仍以手工/CI 为主；后续补 |
+| 测试范围 | 单测覆盖 sim/AI/数据/阵容/瞄准/称号/回血/音频（125 项）；E2E 3 条（game 2 + feedback 1；SwiftShader + 可选 GPU）；v1.1.0 图标/头像断言；v1.2.0 推荐出装/自动普攻断言；v1.3.0 瞄准/取消、信号、多杀、目标面板断言；v1.3.1 技能弧几何、无底部血蓝条、操作提示位置、回血飘字与暂停静音断言；RTX 3070 GPU 实测 | 图标审阅图与头像接触表为人工检查；视觉回归、跨浏览器、集显/移动端性能、长时间稳定性（20:00 突然死亡 → 水晶爆破的整局）仍以手工/CI 为主；后续补 |
 | 平衡验证 | 基于设计基线与启发式，无大规模线上数据 | 需要本地自动对局统计/遥测后再调（见 [balance.md](./balance.md)） |
 
 ---

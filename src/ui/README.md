@@ -4,7 +4,7 @@
 
 - **主菜单**：书法鎏金标题「王者峡谷 · 重燃」、英文副标、开始对局 / 英雄图鉴 / 玩法说明 / 设置、版本号与非官方声明；根节点透明叠层，可直接压在宿主全屏 3D 展示场景之上；金青粒子、祥云 / 海水纹 / 巨幅「燃」字水印。
 - **英雄选择**（`.screen-hero-select`）：10 位英雄卡片（3D 模型渲染头像 / 名称 / 称号 / 定位 / 难度点）、3D 预览容器、属性条、被动 + Q/E/R/F 技能图标（悬停预览、点击固定）、推荐出装（6 件，带 1–6 顺序编号，图标 + 悬停详情）、推荐铭文、对局要诀轮换、分路 5 选（图标）、铭文 5 选（菱形徽章）、难度 3 选、`buildLineup` 实时阵容（我方 / 敌方 5v5，可「换一批」）、开始对局；展示区带英雄徽章水印。
-- **对局 HUD**（`.screen-game`）：顶栏队伍盾徽、比分 / 时间 / 双方经济、史诗资源倒计时、兵线 & 防御塔图标胶囊、击杀 / 多杀 / 连杀 / 推塔 / 史诗事件播报流（英雄头像 / 塔 / 兵 / Boss 图标）、中央公告横幅（首杀 / 多杀 / 连杀 / 推塔 / 暴君 / 主宰 / 胜利等，多公告排队）、左下角 Canvas 小地图（英雄头像标记 + 信号标记）、底部英雄面板（头像 / 等级 / 血蓝盾经验 / 图标化增益 / KDA / 补刀 / **Q/E/R/F** 技能图标、冷却与蓝耗与升级提示与瞄准高亮 / 普攻就绪环 / 6 格图标装备 / 金币 / 商店 / 回城）、**控制台右上方辅助条（自动普攻开关 + 推荐装快捷购买）**、**控制台上方瞄准提示条（`.hud-aim`）**、**悬停敌方目标面板（`.hud-target`）**、低血量红边、阵亡遮罩与复活倒计时、回城进度条、伤害飘字容器（含补刀金币飘字）、技能 / 装备 / 增益 / 经济 tooltip（含自动普攻 / 快捷购买 / 自动购买）、操作提示（含 `G 信号`）。
+- **对局 HUD**（`.screen-game`）：顶栏队伍盾徽、比分 / 时间 / 双方经济、史诗资源倒计时、兵线 & 防御塔图标胶囊、击杀 / 多杀 / 连杀 / 推塔 / 史诗事件播报流（英雄头像 / 塔 / 兵 / Boss 图标）、中央公告横幅（首杀 / 多杀 / 连杀 / 推塔 / 暴君 / 主宰 / 胜利等，多公告排队）、左下角 Canvas 小地图（英雄头像标记 + 信号标记）及其上方的**操作提示**（含 `G 信号`）、**底部精简控制台**（头像 / 等级 / 名称与定位 / KDA / 补刀 / **经验条** / 图标化增益 / 6 格图标装备 / 金币 / 商店 / 回城；**v1.3.1 起移除底部血条与蓝条**）、**右下技能弧（`.hud-skillwheel`）**（被动小徽 + **Q/E/R/F** 技能图标围绕普攻键沿四分之一圆弧排布，保留冷却、蓝耗、等级点、被动层数、升级提示、瞄准高亮与普攻就绪环）、**控制台右上方辅助条（自动普攻开关 + 推荐装快捷购买）**、**技能区上方瞄准提示条（`.hud-aim`）**、**悬停敌方目标面板（`.hud-target`）**、低血量红边、阵亡遮罩与复活倒计时、回城进度条、伤害飘字容器（含补刀金币飘字）、技能 / 装备 / 增益 / 经济 tooltip（含自动普攻 / 快捷购买 / 自动购买）。血条 / 蓝条 / 护盾由宿主头顶信息层显示。
 - **对局内浮层**：Tab 按住计分板、P 商店（左：24 件装备分类 / 价格 / 属性 / 被动 / 购买 / 出售，金币不足 / 已拥有 / 装备栏已满三态；右：**推荐出装 6 步顺序 + 一键购买下一件 + 自动购买胶囊开关 + 已购装备/出售**）、Esc 暂停菜单（继续 / 设置 / 投降二次确认 / 返回大厅二次确认）。
 - **结算界面**（`.screen-postgame`）：胜利 / 失败主题、MVP（公式公开，可被 `meta.mvpId` 覆盖）、双方 10 人数据表（KDA / 补刀 / 经济 / 输出 / 承伤 / 治疗 / 装备 + 数据条）、再来一局 / 返回大厅。
 - **全局弹窗**：设置（主音量 / 音乐 / 音效、画质 low/medium/high、镜头震动、**自动普通攻击 / 自动购买推荐装**、自动升级、伤害数字、显示帧率、难度；localStorage 持久化）、英雄图鉴（10 位英雄完整技能 / 推荐出装（1–6 顺序）/ 铭文 / 要点）、玩法说明（规则 + 键位 + 难度 + 自动普攻/推荐出装说明）。
@@ -30,7 +30,7 @@ src/ui/
   particles.ts        主菜单环境粒子 Canvas
   menu.ts             主菜单
   heroSelect.ts       英雄选择
-  hud.ts              HUD 主模块（顶栏、播报、公告、伤害数字、英雄面板、键盘）
+  hud.ts              HUD 主模块（顶栏、播报、公告、伤害数字、精简控制台、右下技能弧、键盘）
                       ├─ 辅助条（自动普攻开关 / 推荐装快捷购买）
   minimap.ts          Canvas 小地图渲染器（静态底图离屏缓存 + 动态单位）
   hudShop.ts          商店（P；推荐出装面板 / 一键购买 / 自动购买开关）
@@ -154,7 +154,7 @@ function frame(dt: number) {
 | `container` | `HTMLElement \| string` | UI 根节点挂载处；默认 `#app` → `document.body` |
 | `initialScreen` | `'menu' \| 'heroSelect' \| 'game' \| 'postgame'` | 初始屏，默认 `'menu'` |
 | `initialSettings` | `Partial<GameSettings>` | 覆盖默认 / 本地已存设置（不立即写回本地） |
-| `version` | `string` | 页脚版本号，默认 `GAME_VERSION`（1.2.0） |
+| `version` | `string` | 页脚版本号，默认 `GAME_VERSION`（1.3.1） |
 | `initialHeroId` | `HeroId` | 英雄选择初始英雄，默认 `'houyi'`（后羿） |
 | `heroPreviewHost` | `HTMLElement \| null` | 外部 3D 英雄预览容器；传入后会被移入预览区，替换内置 `#hero-preview-host` |
 | `keyHints` | `Partial<KeyHints>` | 覆写界面按键文案（默认见下） |
@@ -226,7 +226,7 @@ function frame(dt: number) {
 | `announcement` | 直接进入中央横幅队列（`text` 主标题，`subtext` 副标题）；`kind` → kicker（FIRST BLOOD / MULTI KILL / KILLING SPREE / VICTORY / DEFEAT / EPIC MONSTER / TOWER / WAVE / KILL / NOTICE）与配色：`firstBlood` 金、`boss/objective` 金、`victory` 金（`team` 非我方则转败北色）、`defeat` 绯红、`tower/kill/multiKill/streak/info` 按 `team` 敌我着色、`wave` 冷灰蓝；`multiKill` 停留 2800ms、`streak` 2500ms |
 | `ping` | `minimap.addPing()` 显示 2.6s 信号标记，`hud-ping` 短提示“已发送信号：进攻/撤退/请求集合/请求支援”（非玩家则“队友信号”）；世界 VFX/音效由主程序渲染器与音频消费 |
 | `surrender` | 播报「X 方发起投降」 |
-| `skillFail`（施法者为玩家） | 技能栏上方短提示：冷却中 / 法力不足 / 被控制 / 被沉默 / 层数不足 / 距离过远… |
+| `skillFail`（施法者为玩家） | HUD 短提示条（屏幕下方中部）：冷却中 / 法力不足 / 被控制 / 被沉默 / 层数不足 / 距离过远… |
 | `itemBought` / `itemSold`（玩家） | 顶部 toast「已购买…」「已出售… +N 金币」 |
 | `buff`（玩家） | 短提示「获得增益 · 名称」 |
 | `recallComplete` / `respawn`（玩家） | 短提示「已回到泉水」/「重返战场！」 |
@@ -252,6 +252,7 @@ function frame(dt: number) {
 - `x, y`：**视口像素坐标**（UI 根节点 fixed 全屏，与屏幕坐标一致），飘字以该点为锚向上飘散并带随机微偏移；同屏最多保留 90 个 DOM 节点，1.25s 后自动移除。
 - `kind`：`'physical'`（默认，含别名 normal/damage/ad）｜`'magic'`（ap）｜`'true'`｜`'crit'`（更大、金色、弹跳缩放）｜`'heal'`（绿）｜`'shield'`（含别名 absorb，青）｜`'gold'`｜`'xp'`（exp）｜`'info'`｜`'miss'`（dodge）。未知值回退 `physical`。
 - 受设置 `showDamageNumbers` 控制：为 `false` 时直接忽略；也只在 `game` 屏生效。
+- 本作宿主把技能/被动/吸血/复活的 `heal` 事件与持续回复的 `regen` 事件都以 `'heal'` 样式投影为绿色 `+N`（`main.spawnFloatingNumbers()`）；持续回复的聚合与事件语义在模拟层，UI 只负责渲染。
 
 ### 3.6 暂停语义（重要）
 
@@ -274,6 +275,8 @@ isPaused() === (screen === 'game') && (商店打开 || 计分板按住 || 暂停
 | 离开 `game` 屏 | 自动清理所有浮层并触发 `onPauseChange(false)`（若此前为暂停） |
 
 > 全局弹窗（设置 / 图鉴 / 玩法说明）在 `game` 屏通过 `ui.openModal(...)` 打开时也计入暂停态；在主菜单 / 选人 / 结算打开时不影响 `isPaused()`。
+>
+> 宿主在 `onPauseChange(true)` 时应调用 `AudioManager.setMusicPaused(true)` 完全停止背景音乐（清空调度并断开音乐总线），`false` 时恢复当前情绪；暂停期间 SFX 与 UI 点击音仍可用。详见 [architecture.md §8](../../docs/design/architecture.md#8-音频web-audio)。
 
 ### 3.7 图标与英雄头像（v1.1.0）
 
@@ -291,15 +294,25 @@ isPaused() === (screen === 'game') && (商店打开 || 计分板按住 || 暂停
 - **HUD 辅助条**（`hud.ts`）：`.hud-assist` 绝对定位于 `.hud-console` 右上方；`[data-hud="toggle-auto-attack"]`（`aria-pressed`、`[data-hud-assist-auto]` 显示开/关）、`[data-hud="quick-buy"]`（`.is-ok` / `.is-poor` / `.is-full` / `.is-complete` / `.is-auto`，`[data-hud-assist-icon]` 图标、`[data-hud-assist-progress]` 进度、`[data-hud-assist-name]`、`[data-hud-assist-cost]`、`[data-hud-assist-note]`）。`aria-disabled` 仅用于“背包满/已集齐”；金币不足仍可点击以提示缺额。`updateAssist()` 随 80ms 快照增量写入，图标只在下一件变化时重建。
 - **开关与快照**：`GameSettings.autoAttack`（默认 `true`）、`autoBuy`（默认 `false`）由 `storage.ts` 白名单持久化；设置弹窗、商店胶囊与 HUD 按钮都走 `host.patchSettings`；`HeroSnapshot.autoAttack/autoBuy` 反映模拟层真实状态。`MatchConfig.autoAttack/autoBuy` 由 `heroSelect.getConfig()` 带入开局；`main.ts` 在 `startMatch`/`applySettings` 中调用 `setAutoAttack`/`setAutoBuy`。
 - **Tooltip**：`resolveTooltip('auto-attack')`、`'quick-buy'`、`'auto-buy'` 分别解释自动普攻规则、下一件/缺额与自动购买行为；`'attack'` tooltip 也提示自动普攻。
-- **不打断输入**：辅助条位于控制台之上、不在 `.hc-economy` 内新增按钮；1280×720 下不与操作提示、小地图、回城条重叠；按钮点击不会向 3D 画布透传。
+- **不打断输入**：辅助条位于控制台之上、不在 `.hc-economy` 内新增按钮；1280×720 下不与小地图、技能弧、回城条重叠（操作提示已移至小地图上方）；按钮点击不会向 3D 画布透传。
 
 ### 3.9 瞄准、信号与目标面板（v1.3.0）
 
-- **瞄准提示**：主程序 `GameUI.setAimState({ slot, key, name, color } | null)` → HUD 在控制台上方显示 `.hud-aim`（“`Q` 灵魂冲击 — 松开施放 · 右键取消”，`--ac` 取技能色），并给 `.hc-skill[data-hud-skill]` 加 `.is-aiming`。`onShow`/`onHide`/`applyHeroStatic`/切换英雄会清空。DOM 钩子：`[data-hud-aim]`、`.hc-skill.is-aiming`。3D 射程/落点/方向预览由主程序调用 `GameRenderer.setSkillPreview()`，不属 UI 层。
+- **瞄准提示**：主程序 `GameUI.setAimState({ slot, key, name, color } | null)` → HUD 在**右下技能弧正上方**显示 `.hud-aim`（“`Q` 灵魂冲击 — 松开施放 · 右键取消”，`--ac` 取技能色），并给 `.hc-skill[data-hud-skill]` 加 `.is-aiming`。`onShow`/`onHide`/`applyHeroStatic`/切换英雄会清空。DOM 钩子：`[data-hud-aim]`、`.hc-skill.is-aiming`。3D 射程/落点/方向预览由主程序调用 `GameRenderer.setSkillPreview()`，不属 UI 层。`hud-aim` 自 v1.3.1 位于 `.hud-skillwheel` 内（锚点从控制台改为技能区）。
 - **小地图信号**：`MinimapRenderer.clientToWorld(clientX, clientY)` 把点击反算为世界坐标；`addPing({x,z,kind})` 保留最多 8 条、2.6s 生命周期，绘制进攻（橙红十字准星）/撤退（青色双下箭头）/集合（金色菱形）/支援（绿色感叹号）标记；`clearPings()` 在 `onShow`/`onHide` 调用。`hud.ts` 在 minimap canvas 上监听 `click`（`onPing(pos,'attack')`）与 `contextmenu`（`preventDefault()` + `onPing(pos,'retreat')`），仅在 HUD 可见且无浮层时生效；`destroy()` 移除监听。
 - **目标面板**：`GameUI.setHoveredEnemy(id)` → `HudScreen.setHoveredEnemy()` 保存 id；每次 `apply(snapshot)` 调 `updateTargetPanel()`：仅当 id 对应存活敌方英雄时渲染头像、名称、等级、定位、血蓝条（含护盾值）、KDA、补刀与 6 格装备，否则隐藏（`aria-hidden=true`）。内容用 `cache` 的 `target-panel` key 增量更新；`.hud-target` 为 `pointer-events:none`，位于左上信息胶囊下方；1280/1440/1920 分别 top 78/86/96px。`onShow`/`onHide` 清理。
 - **操作提示/指南**：`KeyHints.ping` 默认 `'G'`，`renderHints()` 增加“G 信号”；玩法说明操作行 Q/E/R/F 改为“按住瞄准 · 松开施放（右键取消）”，新增 G 行与 12 个键位；小地图 `aria-label` 更新为“峡谷小地图（左键进攻 / 右键撤退）”。
 - **性能**：`setAimState` 只在主程序进入/切换/结束瞄准时调用；目标面板只在悬停 id 变化或 12.5Hz 快照内容变化时更新；小地图信号在既有 ~20fps Canvas 循环中绘制，最多 8 条。
+
+### 3.10 王者式 HUD 技能弧与精简控制台（v1.3.1）
+
+- **布局**：`.hud-console` 改为两列 `grid-template-columns: auto auto; justify-content: space-between`，只保留 `.hc-left`（头像 + 身份 + 经验 + 增益）与 `.hc-right`（装备 + 经济/商店/回城）；`.hc-skills` 被移出控制台，和 `.hud-aim` 一起放进新的 `.hud-skillwheel`（绝对定位右下角，`role="region"`，`aria-label="技能与普攻"`）。`.hud-assist` 仍位于控制台右上方。
+- **技能弧几何**：`.screen-game` 提供 `--skill-size` / `--attack-size` / `--wheel-r` / `--passive-size`，`--wheel-size` 由三者计算（`attack/2 + r + skill/2`）。普攻 `.hc-attack` 固定右下角；Q/E/R/F 用 `left/top` 分别落在 `(0, r)`、`(0.134r, 0.5r)`、`(0.5r, 0.134r)`、`(r, 0)`，即围绕普攻中心逆时针 180°/210°/240°/270°；被动小徽在左上角。技能顺序与 `data-hud-skill` 槽位不变。
+- **尺寸断点**：默认（1367–1699px）技能 54 / 普攻 74 / 半径 118；≤1366px 48/64/102；高度 ≤780px 46/62/98；≥1700px 60/82/128。被动约 66% 技能尺寸，蓝耗角标、等级点、可升级 `+` 保留原样式并适配新位置（等级点移入按钮底部，升级 `+` 移到按钮正上方居中）。
+- **移除血蓝条**：删除 `[data-hud-hpbar]`、`[data-hud-hpfill]`、`[data-hud-shieldfill]`、`[data-hud-hptext]`、`[data-hud-mpfill]`、`[data-hud-mptext]` 及对应 `elHp*/elMp*` 引用；`.hc-vitals` 只含名称行、经验条 `.hc-bar--xp`（4px，≥1700px 5px）与增益。生命/法力/护盾不再由 HUD 控制台绘制；宿主头顶 2D 信息层继续显示，`player-summary` Tooltip 仍给出精确数值。
+- **辅助条与提示**：`.hud-assist` 仍锚定 `.hud-console`（`right: 0; bottom: calc(100% + 8px)`）；`.hud-hints` 从右下改到左下小地图上方（默认 `left: 14px; bottom: calc(var(--map-size) + 62px)`，≤780px 高 55px，≥1700px 70px）。`renderHints()` 内容仍是 11 项键位，`G 信号` 保留。
+- **DOM/命中**：技能与普攻按钮仍可点击（有技能点时升级）且命中区域由按钮自身决定；`.hud-skillwheel` 与 `.hc-skills` 为 `pointer-events:none`，按钮 `pointer-events:auto`。E2E 在 1280×720 下校验技能弧几何、无底部血蓝条、控制台/操作提示不与技能弧重叠。
+- **不改变玩法**：输入、技能数值、冷却、AI、经济、回放与事件流均未改动；v1.3 的瞄准、信号、多杀、目标面板和金币飘字保持原行为。
 
 ---
 
@@ -359,7 +372,7 @@ URL 参数：
 - **材质**：玻璃面板 `backdrop-filter: blur(14px)`（大浮层已关闭嵌套 blur 以降低 GPU 开销）；发丝金线、四角回纹、菱形 / 云雷纹 / 海水纹 SVG 纹样；徽记体系 = 渐变圆 / 方 / 菱形底 / 印章底 + Game Icons SVG；英雄头像为本地 WebP；仅品牌/结算印章保留书法字。
 - **层级**（UI 根内）：低血量红边 `z4` → 飘字 `z6` → HUD 主体 `z18-24` → 中央公告 `z32` → 计分板 `z44` → 商店 `z52` → 暂停 `z60` → 全局弹窗 `z160` → toast `z250` → tooltip `z300`。
 - **动效**：入场错峰 Rise / 面板缩放、公告标题逐帧收拢、击杀流滑入、冷却环形遮罩（`--cd` conic-gradient）、升级脉冲、低血呼吸、回城进度、主菜单粒子 + 标题流光 + 扫光；全部在 `prefers-reduced-motion: reduce` 下退化。
-- **响应式**：<1366px 压缩 HUD 字号 / 隐藏次要列（补刀等）；<800px 高度压缩弹窗与镜头间距；≥1700px（1080p）整体放大字号 / 面板尺寸，商店改 4 列，选人页全列放大。
+- **响应式**：<1366px 压缩 HUD 字号 / 隐藏次要列（补刀等）；<800px 高度压缩弹窗与镜头间距；≥1700px（1080p）整体放大字号 / 面板尺寸，商店改 4 列，选人页全列放大。技能弧按 1280（46/62px、半径 98）/ 1440（54/74px、半径 118）/ 1920（60/82px、半径 128）分级缩放，始终贴右下角。
 
 ---
 
@@ -379,3 +392,4 @@ URL 参数：
 12. **图标许可**：115 个界面图标不是项目原创，而是 Game Icons（CC BY 3.0，8 位作者，Zeromancer 部分 CC0）；再分发/修改时须保留 [icon-credits.md](../../docs/icon-credits.md) 与 [THIRD_PARTY_NOTICES.md](../../THIRD_PARTY_NOTICES.md) 的署名和许可链接。图片只从 `src/assets/heroes/` 静态导入，不请求外链；`minimap.ts` 采用 `new Image()` 预加载同一批资源。
 13. **头像来源**：`src/assets/heroes/*.webp` 由本项目 3D 模型渲染，不含官方立绘/第三方人物素材；小地图 26px 尺寸下主要靠轮廓和队伍色环辨认，奖杯/皇冠等独立徽章不替代头像。头像重拍后需复核 `artifacts/hero-portraits-contact.png`，并跑一次 E2E 的图片加载断言。
 14. **v1.3 交互边界**：技能指示器由主程序按 `SkillDef` 生成，UI 只负责 HUD 提示/高亮；`onPing` 未提供时小地图点击只提示不报错；目标面板仅针对敌方英雄、仅悬停时显示；`setAimState`/`setHoveredEnemy` 需宿主主动调用，UI 不会自行施法或发信号。
+15. **v1.3.1 HUD 边界**：底部控制台不再绘制血条/蓝条/护盾，只显示经验；生命与法力以宿主头顶 2D 信息层为准，`player-summary` Tooltip 仍提供精确数值。技能弧是纯 CSS 布局，不改变按键绑定与技能数据；`.hud-skillwheel` 内的普攻只是就绪环指示器，不可点击。未做移动端触控摇杆/技能按键。

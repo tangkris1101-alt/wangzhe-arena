@@ -15,7 +15,9 @@ await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 60000 });
 await page.waitForSelector('#dsh-ui-root', { timeout: 60000 });
 await page.waitForSelector('.screen-menu.is-active', { timeout: 60000 });
 console.log('menu loaded:', await page.title());
-console.log('footer version:', (await page.locator('.menu-foot').innerText()).split('\n')[0]);
+const footerVersion = (await page.locator('.menu-foot').innerText()).split('\n')[0];
+console.log('footer version:', footerVersion);
+if (!footerVersion.includes('v1.3.1')) errors.push(`unexpected footer version: ${footerVersion}`);
 await page.waitForTimeout(1500);
 await page.locator('[data-menu="start"]').click();
 await page.waitForSelector('.screen-hero-select.is-active', { timeout: 60000 });
@@ -56,6 +58,44 @@ const v13 = await page.evaluate(() => {
   };
 });
 console.log('hud v1.3 elements:', JSON.stringify(v13));
+const v131 = await page.evaluate(() => {
+  const rect = (sel) => {
+    const el = document.querySelector(sel);
+    if (!el) return null;
+    const r = el.getBoundingClientRect();
+    return { x: r.x, y: r.y, right: r.right, bottom: r.bottom };
+  };
+  return {
+    skills: document.querySelectorAll('.hud-skillwheel .hc-skill').length,
+    passive: document.querySelectorAll('.hud-skillwheel .hc-passive').length,
+    attack: document.querySelectorAll('.hud-skillwheel .hc-attack').length,
+    consoleSkills: document.querySelectorAll('.hud-console [data-hud-skill], .hud-console .hc-attack').length,
+    hpMpBars: document.querySelectorAll('[data-hud-hpbar], [data-hud-mpfill], .hc-bar--hp, .hc-bar--mp').length,
+    xpBar: !!document.querySelector('.hud-console .hc-bar--xp'),
+    wheel: rect('.hud-skillwheel'),
+    hints: rect('.hud-hints'),
+    minimap: rect('.hud-minimap'),
+    vw: innerWidth,
+    vh: innerHeight,
+  };
+});
+console.log('hud v1.3.1 layout:', JSON.stringify(v131));
+if (
+  v131.skills !== 4 ||
+  v131.passive !== 1 ||
+  v131.attack !== 1 ||
+  v131.consoleSkills !== 0 ||
+  v131.hpMpBars !== 0 ||
+  !v131.xpBar ||
+  !v131.wheel ||
+  !v131.hints ||
+  !v131.minimap ||
+  v131.wheel.right < v131.vw - 24 ||
+  v131.wheel.bottom < v131.vh - 24 ||
+  v131.hints.bottom > v131.minimap.y
+) {
+  errors.push('HUD v1.3.1 layout check failed');
+}
 const mm = await page.locator('[data-hud-minimap]').boundingBox();
 if (mm) {
   await page.mouse.click(Math.round(mm.x + mm.width * 0.65), Math.round(mm.y + mm.height * 0.35));

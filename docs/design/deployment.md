@@ -1,27 +1,27 @@
 # 部署与运维 · Deployment & Operations
 
-> **文档版本**：v1.3（2026-12-31）· 适用仓库：<https://github.com/tangkris1101-alt/wangzhe-arena>  
+> **文档版本**：v1.3.1（2027-01-01）· 适用仓库：<https://github.com/tangkris1101-alt/wangzhe-arena>  
 > 相关：[架构](./architecture.md) · [测试](./testing.md) · [路线图](./roadmap.md) · [README](../../README.md)
 
 ---
 
-## 1. 线上状态（2026-12-31）
+## 1. 线上状态（2027-01-01）
 
 | 项 | 值 |
 |---|---|
 | 线上地址 | **<https://tangkris1101-alt.github.io/wangzhe-arena/>** |
 | 部署方式 | GitHub Pages（GitHub Actions `deploy.yml`，静态构建产物 `dist/`） |
 | 仓库 | <https://github.com/tangkris1101-alt/wangzhe-arena> |
-| 当前版本 | v1.3.0（2026-12-31）：技能按住瞄准/右键取消、多杀/连杀播报、小地图与 `G` 信号、敌方目标面板、金币飘字；含 v1.2 推荐出装/自动普攻、v1.1 图标/头像与 v1.0.2 性能修复 |
+| 当前版本 | v1.3.1（2027-01-01）：王者式 HUD 布局（右下技能弧围绕普攻、底部精简控制台不再显示血蓝条、操作提示移到小地图上方）；同时包含 v1.3.0 之后的头顶 2D 信息层与移动平滑、持续回血 `+N` 飘字、暂停时音乐完全静音；含 v1.3.0 瞄准/多杀/信号/目标面板、v1.2 推荐出装/自动普攻、v1.1 图标/头像与 v1.0.2 性能修复 |
 | CI 状态 | ✅ 全绿：[GitHub Actions CI](https://github.com/tangkris1101-alt/wangzhe-arena/actions/workflows/ci.yml) |
-| 线上验证 | ✅ 菜单 → 英雄选择（3D 预览挂载）→ 对局（10 英雄 / 18 塔）→ 胜利结算，**0 console error**（`scripts/verify-online.mjs`） |
+| 线上验证 | ✅ 页脚 v1.3.1 → 菜单 → 英雄选择（3D 预览挂载）→ 对局（10 英雄 / 18 塔；右下技能弧 4 技能 + 被动 + 普攻、控制台无血蓝条与技能、经验条保留、操作提示在小地图上方、小地图点击信号）→ 商店推荐装 → 胜利结算，**0 console error**（`scripts/verify-online.mjs`） |
 | 架构 | 纯静态：无后端、无数据库、无环境变量/密钥；浏览器直接访问 Pages |
-| 构建产物 | 约 2.19 MB（`dist/`，含 10 张头像 WebP 162.1 KB）；哈希文件名，可长期缓存 |
+| 构建产物 | 约 2.20 MB（`dist/`，含 10 张头像 WebP 约 166 KB）；哈希文件名，可长期缓存 |
 | 运行要求 | 桌面浏览器 + WebGL 2 + 硬件加速（推荐 Chrome / Edge） |
-| GPU 验收 | RTX 3070 + ANGLE D3D11：`test:e2e:gpu` 2/2（v1.3 39.2s + 13.1s；含瞄准/信号/目标面板等断言）、`bench:gpu` 极致 1440×900 空闲复测 59.9 fps / 16.7ms；GitHub CI 无 GPU，固定 SwiftShader |
+| GPU 验收 | RTX 3070 + ANGLE D3D11：`test:e2e:gpu` 3/3（v1.3.1 本轮 25.2s + 32.3s + 13.3s = 70.8s；含 HUD 技能弧、回血/暂停静音等断言）、`bench:gpu` 极致 1440×900 空闲复测 59.92 fps / 16.7ms（1,194 calls / 1,462,454 三角）；GitHub CI 无 GPU，固定 SwiftShader |
 | 许可 | 代码 MIT；运行时仅 `three`（MIT）；UI 图标 Game Icons（CC BY 3.0，逐项署名见 [icon-credits.md](../icon-credits.md)）；其余美术/音频全程序化原创 |
 
-> 验证命令：`node scripts/verify-online.mjs`（默认访问上述 URL）；也可用 `ONLINE_URL=http://127.0.0.1:4173/ node scripts/verify-online.mjs` 验证本地预览。脚本会检查菜单、选人 3D 预览、开局 10 英雄/18 塔，并输出 `console.error` / `pageerror` 数量。
+> 验证命令：`node scripts/verify-online.mjs`（默认访问上述 URL）；也可用 `ONLINE_URL=http://127.0.0.1:4173/ node scripts/verify-online.mjs` 验证本地预览。脚本会检查页脚版本、菜单、选人 3D 预览、开局 10 英雄/18 塔、HUD v1.3.1 布局（技能弧/无底部血蓝条/操作提示位置）与小地图点击信号，并输出 `console.error` / `pageerror` 数量；版本或布局不符会写入 errors。
 
 ---
 
@@ -75,8 +75,8 @@ npm run build               # tsc --noEmit && vite build → dist/
 npm run preview             # 预览 dist：http://127.0.0.1:4173（strictPort）
 npm run typecheck           # 仅类型检查
 npm run lint                # ESLint（0 error 通过；允许 warning）
-npm run test                # Vitest：113 项
-npx playwright test         # E2E：2 项（需已 build，或由 webServer 调 preview）
+npm run test                # Vitest：125 项
+npx playwright test         # E2E：3 项（game.spec 2 + feedback 1；需已 build，或由 webServer 调 preview）
 npm run test:e2e            # npm run build && playwright test
 npm run test:e2e:gpu        # 可选：硬件 GPU（ANGLE）跑同一套 E2E，并断言非软件渲染
 npm run bench               # SwiftShader 低画质 A/B 基准（12s 采样）
@@ -85,9 +85,9 @@ npm run check               # lint + typecheck + unit + build
 npm run ci                  # check + playwright test（本地一键复现 CI）
 ```
 
-> `npm run test:e2e` 会先 build 再跑 Playwright；Playwright 配置的 `webServer` 为 `npm run preview -- --port 4173`，本地默认复用已存在的 4173 服务（`reuseExistingServer: !process.env.CI`）。运行 E2E 前请确保端口空闲或已有最新 preview。
+> `npm run test:e2e` 会先 build 再跑 Playwright；Playwright 配置的 `webServer` 为 `npm run preview -- --port 4173`，本地默认复用已存在的 4173 服务（`reuseExistingServer: !process.env.CI`）。运行 E2E 前请确保端口空闲或已有最新 preview——若 4173 被其他副本的旧 preview 占用，用例会跑到旧构建（曾出现「回血没有 `+N`」的假失败），先关闭占用进程或换端口（`--port` + 自定义 config）再跑。
 >
-> **GPU 与 CI 的分工**：`npx playwright test`（默认配置）固定使用 SwiftShader，GitHub Actions 也运行该路径，确保无 GPU runner 上稳定并覆盖软件回退；`npm run test:e2e:gpu`（[`playwright.gpu.config.ts`](../../playwright.gpu.config.ts)）通过 ANGLE 使用本机 GPU，在 RTX 3070 上实测 2/2 通过，测试内会断言渲染器不是 SwiftShader/llvmpipe。`bench:gpu` 若仍拿到软件渲染器会以非零码失败。GPU 结果属于本地硬件验收，不是 CI 门禁。
+> **GPU 与 CI 的分工**：`npx playwright test`（默认配置）固定使用 SwiftShader，GitHub Actions 也运行该路径，确保无 GPU runner 上稳定并覆盖软件回退；`npm run test:e2e:gpu`（[`playwright.gpu.config.ts`](../../playwright.gpu.config.ts)）通过 ANGLE 使用本机 GPU，在 RTX 3070 上实测 3/3 通过，测试内会断言渲染器不是 SwiftShader/llvmpipe。`bench:gpu` 若仍拿到软件渲染器会以非零码失败。GPU 结果属于本地硬件验收，不是 CI 门禁。
 
 ### 3.3 URL 参数
 
@@ -107,20 +107,20 @@ GitHub Pages 上运行的是 `dist/` 的静态文件；本地用 `npm run previe
 
 ## 4. 构建产物
 
-最近一次本地构建（2026-12-31，Vite 8.4.6）：
+最近一次本地构建（2027-01-01，Vite 8.4.6）：
 
 | 文件 | 原始大小 | gzip | 说明 |
 |---|---:|---:|---|
-| `dist/index.html` | 1.18 kB | 0.67 kB | 入口，含标题/描述/主题色/启动屏 |
+| `dist/index.html` | 1.21 kB | 0.68 kB | 入口，含标题/描述/主题色/启动屏 |
 | `dist/assets/three-[hash].js` | 619.96 kB | 154.09 kB | Three.js（独立 chunk） |
-| `dist/assets/index-[hash].js` | 1,202.40 kB | 382.27 kB | 应用代码（模拟/渲染/UI/音频/数据 + 115 个内联 SVG 图标 + 推荐出装/自动普攻 + 瞄准/信号/目标面板逻辑） |
-| `dist/assets/index-[hash].css` | 206.70 kB | 37.62 kB | 主题、菜单、选人、HUD（含辅助条/瞄准提示/目标面板）、叠层（含推荐出装面板）、结算等 |
-| `dist/assets/<hero>-[hash].webp` | 162.1 kB 合计 | — | 10 张 256×256 英雄头像（单张 12.7–18.5 kB） |
+| `dist/assets/index-[hash].js` | 1,208.78 kB | 385.27 kB | 应用代码（模拟/渲染/UI/音频/数据 + 115 个内联 SVG 图标 + 推荐出装/自动普攻 + 瞄准/信号/目标面板 + 屏幕空间头顶信息层 + 回血飘字/暂停静音 + 右下技能弧） |
+| `dist/assets/index-[hash].css` | 207.33 kB | 37.72 kB | 主题、菜单、选人、HUD（技能弧/精简控制台/辅助条/瞄准提示/目标面板）、叠层（含推荐出装面板）、结算等 |
+| `dist/assets/<hero>-[hash].webp` | 约 166 kB 合计 | — | 10 张 256×256 英雄头像（单张 12.7–18.5 kB） |
 | `dist/favicon.svg` | ~0.7 kB | — | 站点图标（来自 `public/`） |
-| **合计** | **约 2.19 MB** | JS+CSS gzip 约 574 kB | 120 个模块；构建约 0.3–0.9s |
+| **合计** | **约 2.20 MB** | JS+CSS gzip 约 577 kB | 121 个模块；构建约 0.3–0.9s |
 
 - `build.target: 'es2022'`、`sourcemap: false`、`chunkSizeWarningLimit: 1800`；无外链字体/CDN/图片/音频下载；首屏加载 HTML + CSS + 两个 JS，头像 WebP 与图标数据随界面按需/随包加载。
-- 图标内联使应用 JS 增加约 166 kB（gzip 约 +76.7 kB）；10 张头像合计 162.1 kB。两者均不参与每帧模拟/渲染循环；v1.1.0 已在 RTX 3070 复测：1440×900 极致 **59.91 fps / 16.7ms / 模拟 1.00×**（1,231 calls / 1,462,442 三角），GPU E2E 2/2（30.7s + 14.2s）。v1.2.0 增量：主 JS +14.1 kB（gzip +3.4 kB）、CSS +11.7 kB（gzip +1.9 kB）；同机复测 **59.91 fps / 16.7ms / 模拟 1.00×**（1,231 calls / 1,462,359 三角），GPU E2E 2/2（37.0s + 13.2s）。v1.3.0 增量：主 JS +13.8 kB（gzip +4.5 kB）、CSS +4.3 kB（gzip +0.7 kB）；复测 **59.9 fps / 16.7ms / 模拟 1.00×**（1,231 calls / 1,462,291 三角），GPU E2E 2/2（39.2s + 13.1s）。
+- 图标内联使应用 JS 增加约 166 kB（gzip 约 +76.7 kB）；10 张头像合计约 166 kB。两者均不参与每帧模拟/渲染循环；v1.1.0 已在 RTX 3070 复测：1440×900 极致 **59.91 fps / 16.7ms / 模拟 1.00×**（1,231 calls / 1,462,442 三角），GPU E2E 2/2（30.7s + 14.2s）。v1.2.0 增量：主 JS +14.1 kB（gzip +3.4 kB）、CSS +11.7 kB（gzip +1.9 kB）；同机复测 **59.91 fps / 16.7ms / 模拟 1.00×**（1,231 calls / 1,462,359 三角），GPU E2E 2/2（37.0s + 13.2s）。v1.3.0 增量：主 JS +13.8 kB（gzip +4.5 kB）、CSS +4.3 kB（gzip +0.7 kB）；复测 **59.9 fps / 16.7ms / 模拟 1.00×**（1,231 calls / 1,462,291 三角），GPU E2E 2/2（39.2s + 13.1s）。v1.3.1：主 JS +6.38 kB（gzip +3.00 kB）、CSS +0.63 kB（gzip +0.10 kB，含头顶 2D 信息层、移动平滑、回血/暂停静音与 HUD 改版）；GPU E2E 扩为 3 条（新增回血/暂停静音），基准以本轮实测为准。
 - 如需进一步瘦身：按需懒加载 `render/models/**`、压缩/合并模型、分离 `ui/demo`（demo 仅 dev 使用，不进入生产入口）；见 [roadmap](./roadmap.md)。
 
 ---
@@ -153,10 +153,10 @@ GitHub Pages 上运行的是 `dist/` 的静态文件；本地用 `npm run previe
 
 ## 6. 发布前检查清单
 
-- [ ] `npm run lint`（0 error）、`npm run typecheck`、`npm run test`（113/113）、`npm run build` 通过。
-- [ ] `npx playwright test` 2/2 通过（独占运行，避免并发截图任务）。
+- [ ] `npm run lint`（0 error）、`npm run typecheck`、`npm run test`（125/125）、`npm run build` 通过。
+- [ ] `npx playwright test` 3/3 通过（独占运行，避免并发截图任务；确认 4173 服务的是最新构建）。
 - [ ] 首局加载遮罩可见并在就绪后消失；重开约 2 秒、返回大厅再开正常；0:10 首波无明显长卡顿；无 console error。
-- [ ] 可选（有 GPU 时，空闲环境）：`npm run test:e2e:gpu` 2/2 通过，`npm run bench:gpu` 记录当前硬件帧率并同步 testing.md §6.2/§6.4；CI 仍验证 SwiftShader 回退。
+- [ ] 可选（有 GPU 时，空闲环境）：`npm run test:e2e:gpu` 3/3 通过（game.spec 2 + feedback 1），`npm run bench:gpu` 记录当前硬件帧率并同步 testing.md §6.2/§6.4；CI 仍验证 SwiftShader 回退（3 条用例本地 SwiftShader 约 4.7 分钟）。
 - [ ] `npm run build` 后本地 `npm run preview` 按 §7 抽查关键流程；无 console error。
 - [ ] CI 与 Deploy 工作流均为绿；`verify-online.mjs` 线上通过。
 - [ ] 线上验证 4 步：菜单加载 → 选人 3D 预览挂载 → 开局 10 英雄/18 塔 → `debugWin` 或真实对局结算；截图/控制台干净。
@@ -185,9 +185,9 @@ ONLINE_URL=http://127.0.0.1:4173/ node scripts/verify-online.mjs
 
 ### 7.2 人工抽查（线上）
 
-1. 打开 <https://tangkris1101-alt.github.io/wangzhe-arena/>，确认主菜单与 3D 展示台加载（首次加载约 2.19 MB 静态资源，含头像 WebP 与内联图标）；页脚显示 v1.3.0。
+1. 打开 <https://tangkris1101-alt.github.io/wangzhe-arena/>，确认主菜单与 3D 展示台加载（首次加载约 2.20 MB 静态资源，含头像 WebP 与内联图标）；页脚显示 v1.3.1。
 2. 点击“开始对局” → 选人页出现 3D 英雄预览；切换英雄预览更新；阵容/铭文/难度正常。
-3. 开始对局 → 10 英雄、18 塔、兵线与 HUD 正常（控制台右上方可见自动普攻/推荐出装辅助条，操作提示含 `G 信号`）；按 `P` 商店（右侧推荐出装 6 步、下一件高亮、自动购买开关）、`Esc` 暂停、`Tab` 计分板、WASD、Q/E/R/F、B 回城均生效；按住技能可见范围/落点预览并松开施放、右键取消；点击小地图/按 `G` 发信号；悬停敌方英雄显示目标面板；一键购买下一件与自动普攻开关可用。
+3. 开始对局 → 10 英雄、18 塔、兵线与 HUD 正常：**右下角技能弧**（普攻在最右下，Q/E/R/F 沿弧线排布，被动在左上）、**底部精简控制台**（无血条/蓝条，经验条可见）、控制台右上方自动普攻/推荐出装辅助条、小地图上方操作提示（含 `G 信号`）；按 `P` 商店（右侧推荐出装 6 步、下一件高亮、自动购买开关）、`Esc` 暂停、`Tab` 计分板、WASD、Q/E/R/F、B 回城均生效；按住技能可见范围/落点预览与技能区上方提示并松开施放、右键取消；点击小地图/按 `G` 发信号；悬停敌方英雄显示目标面板；一键购买下一件与自动普攻开关可用。
 4. 完成一局（或等待/投降）→ 结算页出现；返回大厅/再来一局正常。
 5. DevTools Console 无 error；Network 无 404；资源从 `/wangzhe-arena/assets/` 加载。
 6. 可选：移动端/低配机查看是否有 WebGL 支持提示；软件渲染机器会自动降为“流畅”。
@@ -215,11 +215,11 @@ ONLINE_URL=http://127.0.0.1:4173/ node scripts/verify-online.mjs
 | 启动后显示“未能启动 3D 渲染器” | 浏览器不支持 WebGL 2 / 禁用硬件加速 / 远程桌面/虚拟机软件渲染 | 换 Chrome/Edge 并开启硬件加速；`chrome://gpu` 检查 WebGL；更新显卡驱动；`?quality=low` 仍失败则环境不支持 WebGL |
 | 画面很卡、FPS 低 | 高画质 + 集显/软件渲染；同机视频渲染/编译/远程桌面抢占；自适应降档触发 | 先确认 `getAppState().quality`（可能已自动从 high 降档）；设置 → 画质“流畅”；关闭其他 GPU/CPU 任务（曾观测到同机其它渲染任务把 59 fps 压到 27 fps 或更低）；`?quality=low`、`?autoQuality=0` 做对照；远程桌面请在主机直连或降低串流分辨率再测 |
 | 首局加载很久 / 重开很快 | 首局需冷编译并预热全图约 122 个着色器程序与 40 个实体视图（约 10–12 秒，弱机更久）；重开复用缓存（约 2 秒） | 看加载遮罩阶段文字是否推进；首局等待属预期；若明显超过 20 秒，检查是否强制 SwiftShader/远程桌面/后台任务；`chrome://gpu` 确认硬件加速 |
-| 对局中移动时卡死 | v1.0.1 及更早版本首次走到河道/红方基地/野区时会首次编译红方/中立模型（267–612ms 卡死）；v1.0.2 起已用全图实体预热修复 | 强刷到 v1.3.0（页脚确认）；若仍卡，先看 `getAppState().quality` 是否被自动降档、是否有后台 GPU/CPU 任务或远程桌面串流；再提供浏览器与 GPU 信息 |
+| 对局中移动时卡死 | v1.0.1 及更早版本首次走到河道/红方基地/野区时会首次编译红方/中立模型（267–612ms 卡死）；v1.0.2 起已用全图实体预热修复 | 强刷到 v1.3.1（页脚确认）；若仍卡，先看 `getAppState().quality` 是否被自动降档、是否有后台 GPU/CPU 任务或远程桌面串流；再提供浏览器与 GPU 信息 |
 | 没有声音 | 浏览器自动播放策略；系统静音；音量设置为 0 | 先在页面内点击或按键解锁音频；检查设置与系统音量；换浏览器验证 |
 | 设置不保存 | 隐私模式/禁用 localStorage；存储损坏 | 代码会静默降级为内存设置；检查浏览器存储策略；`localStorage.removeItem('wangzhe-arena:settings:v1')` 重置（旧版设置缺少的 `autoAttack`/`autoBuy` 会按默认值补齐） |
 | 线上版本旧 | Pages CDN 缓存 / 部署未完成 | 查看 Actions 最新运行；强刷或无痕窗口；等待一分钟 |
-| 图标仍显示旧版汉字 / 头像缺失 / 看不到推荐出装、辅助条、瞄准或目标面板 | 页面加载了旧 hash 的缓存；或 `dist/assets/*.webp` 未随部署上传 | 强刷（Ctrl+F5）并在页脚确认 v1.3.0；检查 Network 中 `*.webp` 与 `index-*.js` 状态码；重新执行 `npm run build` 与部署；确认设置页“素材与致谢”与“自动普通攻击 / 自动购买推荐装”开关存在，操作提示含 `G 信号` |
+| 图标仍显示旧版汉字 / 头像缺失 / 看不到推荐出装、辅助条、瞄准、目标面板或右下技能弧 | 页面加载了旧 hash 的缓存；或 `dist/assets/*.webp` 未随部署上传 | 强刷（Ctrl+F5）并在页脚确认 v1.3.1；检查 Network 中 `*.webp` 与 `index-*.js` 状态码；重新执行 `npm run build` 与部署；确认右下角为技能弧、底部控制台无血蓝条，设置页“素材与致谢”与“自动普通攻击 / 自动购买推荐装”开关存在，操作提示含 `G 信号` |
 | 图标/署名校验失败 | `src/ui/gameIcons.ts` 与 `scripts/game-icons/selection.json` 不一致，或网络受限导致重新拉取失败 | 本地运行 `node scripts/fetch-game-icons.mjs --batch` 校验并重生成；检查 `docs/icon-credits.md` 是否更新；不要手工编辑自动生成文件；保留 8 位作者署名与 CC BY 3.0 链接 |
 | Node 版本错误 | Node < 22.12 / npm ci 失败 | 升级 Node（推荐 24 LTS）；删除 `node_modules` 后 `npm ci` |
 | `npm ci` 报锁文件不一致 | `package.json` 与 `package-lock.json` 不同步 | 本地 `npm install` 更新 lock 并提交 |

@@ -287,12 +287,6 @@ export class HudScreen {
   private elRole!: HTMLElement;
   private elKda!: HTMLElement;
   private elCs!: HTMLElement;
-  private elHpBar!: HTMLElement;
-  private elHpFill!: HTMLElement;
-  private elShieldFill!: HTMLElement;
-  private elHpText!: HTMLElement;
-  private elMpFill!: HTMLElement;
-  private elMpText!: HTMLElement;
   private elXpFill!: HTMLElement;
   private elXpText!: HTMLElement;
   private elBuffs!: HTMLElement;
@@ -430,9 +424,8 @@ export class HudScreen {
         </div>
       </aside>
 
-      <div class="hud-console glass-panel" role="region" aria-label="英雄状态与技能">
+      <div class="hud-console glass-panel" role="region" aria-label="英雄信息与装备">
         ${cornerOrbs('pn-corners--bright')}
-        <div class="hud-aim" data-hud-aim role="status" aria-live="polite"></div>
         <div class="hud-assist" data-hud-assist>
           <button type="button" class="hud-assist__toggle is-on" data-hud="toggle-auto-attack" data-tip="auto-attack" aria-pressed="true" aria-label="自动普通攻击：开">
             <span class="hud-assist__dot" aria-hidden="true"></span>
@@ -464,16 +457,6 @@ export class HudScreen {
               <span class="hc-kda" data-hud-kda>0 / 0 / 0</span>
               <span class="hc-cs" data-hud-cs>补刀 0</span>
             </div>
-            <div class="hc-bar hc-bar--hp" data-hud-hpbar>
-              <div class="hc-bar__fill" data-hud-hpfill></div>
-              <div class="hc-bar__shield" data-hud-shieldfill></div>
-              <div class="hc-bar__ticks" aria-hidden="true"></div>
-              <span class="hc-bar__text" data-hud-hptext>0 / 0</span>
-            </div>
-            <div class="hc-bar hc-bar--mp">
-              <div class="hc-bar__fill" data-hud-mpfill></div>
-              <span class="hc-bar__text" data-hud-mptext>0 / 0</span>
-            </div>
             <div class="hc-bar hc-bar--xp">
               <div class="hc-bar__fill" data-hud-xpfill></div>
               <span class="hc-bar__text hc-bar__text--xp" data-hud-xptext>经验 0%</span>
@@ -481,7 +464,6 @@ export class HudScreen {
             <div class="hc-buffs" data-hud-buffs></div>
           </div>
         </div>
-        <div class="hc-skills" data-hud-skills></div>
         <div class="hc-right">
           <div class="hc-items" data-hud-items></div>
           <div class="hc-economy">
@@ -490,6 +472,11 @@ export class HudScreen {
             <button type="button" class="hc-recallbtn" data-hud="recall" data-tip="recall" aria-label="回城（${esc(h.recall)}）">${ICONS.refresh}<span>回城</span><kbd class="kbd">${esc(h.recall)}</kbd></button>
           </div>
         </div>
+      </div>
+
+      <div class="hud-skillwheel" role="region" aria-label="技能与普攻">
+        <div class="hud-aim" data-hud-aim role="status" aria-live="polite"></div>
+        <div class="hc-skills" data-hud-skills></div>
       </div>
 
       <div class="hud-hints glass-pill" data-hud-hints aria-label="操作提示"></div>
@@ -533,12 +520,6 @@ export class HudScreen {
     this.elRole = q('[data-hud-role]');
     this.elKda = q('[data-hud-kda]');
     this.elCs = q('[data-hud-cs]');
-    this.elHpBar = q('[data-hud-hpbar]');
-    this.elHpFill = q('[data-hud-hpfill]');
-    this.elShieldFill = q('[data-hud-shieldfill]');
-    this.elHpText = q('[data-hud-hptext]');
-    this.elMpFill = q('[data-hud-mpfill]');
-    this.elMpText = q('[data-hud-mptext]');
     this.elXpFill = q('[data-hud-xpfill]');
     this.elXpText = q('[data-hud-xptext]');
     this.elBuffs = q('[data-hud-buffs]');
@@ -1172,21 +1153,7 @@ export class HudScreen {
   /* ------------------------------- vitals -------------------------------- */
 
   private updateVitals(hero: HeroSnapshot): void {
-    // HP + shield
-    const hpPct = hero.maxHp > 0 ? clamp((hero.hp / hero.maxHp) * 100, 0, 100) : 0;
-    const shieldPct = hero.maxHp > 0 ? clamp((hero.shield / hero.maxHp) * 100, 0, 100 - hpPct) : 0;
-    this.style('hp-w', this.elHpFill, 'width', `${hpPct.toFixed(1)}%`);
-    this.style('sh-w', this.elShieldFill, 'width', `${shieldPct.toFixed(1)}%`);
-    this.style('sh-l', this.elShieldFill, 'left', `${hpPct.toFixed(1)}%`);
-    this.cls('hp-low', this.elHpBar, 'is-low', hpPct < 30);
-    this.text(
-      'hp-text',
-      this.elHpText,
-      `${fmtNum(Math.max(0, Math.ceil(hero.hp)))} / ${fmtNum(Math.round(hero.maxHp))}${hero.shield > 0.5 ? `  +${fmtNum(Math.ceil(hero.shield))}` : ''}`,
-    );
-    const mpPct = hero.maxMp > 0 ? clamp((hero.mp / hero.maxMp) * 100, 0, 100) : 0;
-    this.style('mp-w', this.elMpFill, 'width', `${mpPct.toFixed(1)}%`);
-    this.text('mp-text', this.elMpText, `${fmtNum(Math.max(0, Math.floor(hero.mp)))} / ${fmtNum(Math.round(hero.maxMp))}`);
+    // 血条与蓝条已移到英雄头顶（世界空间 UI），底部控制台只保留经验进度。
     const xpPct = hero.xpToNext > 0 ? clamp((hero.xp / hero.xpToNext) * 100, 0, 100) : 0;
     this.style('xp-w', this.elXpFill, 'width', `${xpPct.toFixed(1)}%`);
     this.text('xp-text', this.elXpText, `经验 ${Math.floor(xpPct)}%`);
@@ -1812,7 +1779,7 @@ export class HudScreen {
           { label: '补刀', value: String(hero.cs) },
           { label: '金币', value: fmtNum(hero.gold) },
         ],
-        footer: '技能点可在底部技能栏分配',
+        footer: '技能点可点击右下技能区图标分配',
       };
     }
 

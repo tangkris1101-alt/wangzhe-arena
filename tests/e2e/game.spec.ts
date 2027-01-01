@@ -229,6 +229,62 @@ test('完整流程：菜单/图鉴/设置/选人/商店/暂停/计分板/战斗/
   await expect(page.locator('.hud-team__crest .gico')).toHaveCount(2);
   await expect(page.locator('.hud-infopill__glyph .gico')).toHaveCount(2);
   await expect(page.locator('.hc-ability__emblem .gico')).toHaveCount(5);
+  // v1.4 HUD: Q/E/R/F + passive + attack live in the bottom-right arc wheel;
+  // the bottom console keeps hero identity, XP and equipment but drops the
+  // duplicate HP/MP bars (those are drawn above each hero in world space).
+  await expect(page.locator('.hud-skillwheel .hc-skill')).toHaveCount(4);
+  await expect(page.locator('.hud-skillwheel .hc-passive')).toHaveCount(1);
+  await expect(page.locator('.hud-skillwheel .hc-attack')).toHaveCount(1);
+  await expect(page.locator('.hud-console [data-hud-skill], .hud-console .hc-attack')).toHaveCount(0);
+  await expect(page.locator('[data-hud-hpbar], [data-hud-mpfill], .hc-bar--hp, .hc-bar--mp')).toHaveCount(0);
+  await expect(page.locator('.hud-console .hc-bar--xp')).toBeVisible();
+  const hudLayout = await page.evaluate(() => {
+    const box = (sel: string) => {
+      const el = document.querySelector<HTMLElement>(sel);
+      if (!el) return null;
+      const r = el.getBoundingClientRect();
+      return { x: r.x, y: r.y, w: r.width, h: r.height, right: r.right, bottom: r.bottom, cx: r.x + r.width / 2, cy: r.y + r.height / 2 };
+    };
+    return {
+      vw: innerWidth,
+      vh: innerHeight,
+      wheel: box('.hud-skillwheel'),
+      attack: box('.hc-attack'),
+      skills: Array.from(document.querySelectorAll<HTMLElement>('.hc-skill')).map((el) => {
+        const r = el.getBoundingClientRect();
+        return { slot: Number(el.dataset.hudSkill), x: r.x, y: r.y, w: r.width, h: r.height, right: r.right, bottom: r.bottom, cx: r.x + r.width / 2, cy: r.y + r.height / 2 };
+      }),
+      console: box('.hud-console'),
+      hints: box('.hud-hints'),
+      minimap: box('.hud-minimap'),
+    };
+  });
+  const { wheel, attack, skills, console: consoleBox, hints, minimap: minimapHud } = hudLayout;
+  expect(wheel && attack && consoleBox && hints && minimapHud).toBeTruthy();
+  expect(skills).toHaveLength(4);
+  // Wheel hugs the bottom-right corner; attack key is the innermost corner.
+  expect(wheel!.right).toBeGreaterThan(hudLayout.vw - 24);
+  expect(wheel!.bottom).toBeGreaterThan(hudLayout.vh - 24);
+  expect(attack!.right).toBeGreaterThan(hudLayout.vw - 24);
+  expect(attack!.bottom).toBeGreaterThan(hudLayout.vh - 24);
+  // Skills form a quarter arc around the attack key: Q left → E upper-left →
+  // R upper-left → F above, each to the upper-left of the attack center.
+  for (const s of skills) {
+    expect(s.cx).toBeLessThanOrEqual(attack!.cx + 1);
+    expect(s.cy).toBeLessThanOrEqual(attack!.cy + 1);
+    const dist = Math.hypot(s.cx - attack!.cx, s.cy - attack!.cy);
+    expect(dist).toBeGreaterThan((attack!.w + s.w) / 2 - 2);
+  }
+  expect(skills[0].cx).toBeLessThan(skills[1].cx);
+  expect(skills[1].cx).toBeLessThan(skills[2].cx);
+  expect(skills[2].cx).toBeLessThan(skills[3].cx);
+  expect(Math.abs(skills[3].cx - attack!.cx)).toBeLessThan(2);
+  // The slim console and the operation hints no longer collide with the wheel
+  // or each other; hints sit directly above the minimap.
+  expect(consoleBox!.right).toBeLessThan(wheel!.x);
+  expect(hints!.right).toBeLessThan(wheel!.x);
+  expect(hints!.bottom).toBeLessThanOrEqual(minimapHud!.y - 2);
+  expect(hints!.bottom).toBeLessThanOrEqual(consoleBox!.y - 2);
   await expectImagesLoaded(page, '.hc-avatar .ava__img');
   await expectOverheadUiReady(page);
 

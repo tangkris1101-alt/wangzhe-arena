@@ -7,7 +7,7 @@
 |---|---|---|
 | `smoke.mjs` | 快速打开菜单 → 选人 → 开局，打印状态与截图到 `artifacts/` | `node scripts/smoke.mjs` |
 | `capture-screenshots.mjs` | 以 1440×900、高画质拍摄交付截图到 `docs/screenshots/` | `node scripts/capture-screenshots.mjs` |
-| `verify-online.mjs` | 验证 GitHub Pages 线上站点：菜单（页脚版本）→ 选人（推荐装 1–6 顺序）→ 对局（HUD 辅助条、操作提示信号、瞄准/目标面板元素、小地图点击信号）→ 商店推荐出装面板 → 胜利结算 | `node scripts/verify-online.mjs` |
+| `verify-online.mjs` | 验证 GitHub Pages 线上站点：菜单（页脚须含 v1.3.1）→ 选人（推荐装 1–6 顺序）→ 对局（HUD 辅助条、操作提示信号、瞄准/目标面板元素、**右下技能弧 4 技能/被动/普攻、控制台无技能与血蓝条、经验条保留、操作提示位于小地图上方**、小地图点击信号）→ 商店推荐出装面板 → 胜利结算；布局或版本不符即记入 errors | `node scripts/verify-online.mjs` |
 | `benchmark.mjs` | 性能采样：默认 SwiftShader 低画质 A/B；`--gpu` 用 ANGLE 调用硬件 GPU（默认 high）并校验非软件渲染 | `node scripts/benchmark.mjs --gpu` |
 | `fetch-game-icons.mjs` | 读取 `game-icons/selection.json` + `authors.json`，拉取/校验 115 个 Game Icons，生成 `src/ui/gameIcons.generated.ts`、`docs/icon-credits.md` 与审阅图 | `node scripts/fetch-game-icons.mjs --batch` |
 | `render-hero-portraits.mjs` | 用现有 3D 模型渲染 10 张 256×256 透明 WebP 英雄头像与接触表 | `node scripts/render-hero-portraits.mjs` |
@@ -32,10 +32,10 @@ BENCH_DPR=2 node scripts/benchmark.mjs --gpu   # 高 DPI；PowerShell：$env:BEN
 ## GPU E2E
 
 ```bash
-npm run test:e2e:gpu   # playwright.gpu.config.ts：ANGLE + 本机 GPU，同一套 2 条用例
+npm run test:e2e:gpu   # playwright.gpu.config.ts：ANGLE + 本机 GPU，同一套 3 条用例
 ```
 
-- 用例内读取 `WEBGL_debug_renderer_info` 并断言不是 SwiftShader；RTX 3070 实测 2/2 通过，覆盖首次加载遮罩、休息室重开、暂停返回大厅与大厅再次开局（验证渲染器复用），并断言导航/技能/装备/指南/设置图标 SVG 与 10 张头像加载；最近空闲测得 30.7s + 14.2s（约 45 秒），冷编译/全图预热或并发负载下约 1–2 分钟。
+- 用例内读取 `WEBGL_debug_renderer_info` 并断言不是 SwiftShader；RTX 3070 实测 3/3 通过（v1.3.1 本轮 25.2s + 32.3s + 13.3s = 70.8s），覆盖首次加载遮罩、休息室重开、暂停返回大厅与大厅再次开局（验证渲染器复用），断言导航/技能/装备/指南/设置图标 SVG 与 10 张头像加载，并包含 HUD 技能弧布局、泉水回血 `+N` 与暂停静音用例；冷编译/全图预热或并发负载下约 1–2 分钟。
 - `PW_ANGLE` 可覆盖后端（Windows 默认 `d3d11`，macOS 默认 `metal`，其它默认 `gl`）。
 - CI 的 GitHub 托管 runner 无 GPU，默认 `npx playwright test` 继续固定 SwiftShader，专门验证软件回退路径。
 
